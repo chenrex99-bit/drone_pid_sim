@@ -96,6 +96,15 @@ PID_SETS = {
         "i_limit": 0.25,
         "impact_iterm_freeze": False,
     },
+        "E_我的測試": {
+        "angle_kp": 14.0,
+        "max_rate": np.deg2rad(800),
+        "rate_kp": np.array([0.055, 0.055, 0.035]),
+        "rate_ki": np.array([0.50, 0.50, 0.40]),
+        "rate_kd": np.array([0.00060, 0.00060, 0.0]),
+        "i_limit": 0.12,
+        "impact_iterm_freeze": True,
+    },
 }
 
 # 碰撞偵測（給 impact_iterm_freeze 用）
