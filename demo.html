@@ -1,0 +1,904 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>無人機足球機 PID 調參與碰撞恢復互動模擬</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --background: #0b1120;
+      --content: #111827;
+      --card: #162033;
+      --border: #283548;
+      --card-border: #1e293b;
+      --foreground: #f8fafc;
+      --muted-foreground: #94a3b8;
+      --primary: #3b82f6;
+      --primary-foreground: #ffffff;
+      --secondary: #1e293b;
+      --secondary-foreground: #f8fafc;
+    }
+    body { font-family: system-ui, -apple-system, "Microsoft JhengHei", sans-serif; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-3 sm:p-5 m-0">
+  <div class="max-w-6xl mx-auto space-y-4 min-w-0">
+
+    <!-- Header & Primary Presentation Controls -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 sm:p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-semibold tracking-tight">無人機足球機（20cm 無刷球籠）碰撞恢復互動展示</h1>
+          <p class="text-xs text-[var(--muted-foreground)] mt-0.5">2 kHz 六自由度剛體物理引擎 · 同場雙機即時對照（可以直接點擊下方按鈕或點選球機施予撞擊）</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btnHitRight" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">
+            💥 側面撞擊（向右翻）
+          </button>
+          <button id="btnHitLeft" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">
+            💥 反向撞擊（向左翻）
+          </button>
+          <button id="btnStep20" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:opacity-90 transition cursor-pointer">
+            📐 Roll 20° 步階測試
+          </button>
+          <button id="btnReset" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)] hover:opacity-80 transition cursor-pointer">
+            ↺ 重置懸停
+          </button>
+        </div>
+      </div>
+
+      <!-- Playback Speed & Impact Strength Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--card-border)] text-xs">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-[var(--muted-foreground)]">播放速度：</span>
+          <button data-speed="0.25" class="speed-btn px-2.5 py-1 rounded-md border border-[var(--border)] cursor-pointer">0.25x 超慢動作</button>
+          <button data-speed="0.4" class="speed-btn px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">0.4x 展示慢動作</button>
+          <button data-speed="1.0" class="speed-btn px-2.5 py-1 rounded-md border border-[var(--border)] cursor-pointer">1.0x 真實速度</button>
+          <button id="btnPause" class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--content)] cursor-pointer">⏸ 暫停</button>
+        </div>
+
+        <label class="flex items-center gap-2 min-w-0">
+          <span class="text-[var(--muted-foreground)] whitespace-nowrap">撞擊強度：</span>
+          <input id="impactStrength" type="range" min="5" max="32" step="1" value="14" class="accent-[var(--primary)] w-28 sm:w-36" />
+          <span id="impactReadout" class="font-mono tabular-nums font-medium whitespace-nowrap">14 rad/s (802°/s)</span>
+        </label>
+      </div>
+    </div>
+
+    <!-- Dual Arena Canvas + Metrics Cards -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 sm:p-4 space-y-3">
+      <!-- Competitor Selectors -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-[var(--content)] border border-[var(--card-border)]">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="inline-block w-3 h-3 rounded-full shrink-0" style="background:#f97316"></span>
+            <span class="font-semibold">左機（對照組）：</span>
+            <select id="selLeft" class="bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded px-2 py-1 text-xs">
+              <option value="A">A_預設（出廠保守值）</option>
+              <option value="B" selected>B_手動調參（無抗飽和）</option>
+              <option value="C">C_手動調參 + 抗積分飽和</option>
+              <option value="D">D_P過低D過高（震盪組）</option>
+              <option value="E">E_我的測試（高增益+抗飽和）</option>
+            </select>
+          </div>
+          <div id="statLeft" class="font-mono tabular-nums text-[var(--muted-foreground)]">傾角 0.0° | 恢復 —</div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-[var(--content)] border border-[var(--card-border)]">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="inline-block w-3 h-3 rounded-full shrink-0" style="background:#8b5cf6"></span>
+            <span class="font-semibold">右機（實驗組 / 可滑桿微調）：</span>
+            <select id="selRight" class="bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded px-2 py-1 text-xs">
+              <option value="A">A_預設（出廠保守值）</option>
+              <option value="B">B_手動調參（無抗飽和）</option>
+              <option value="C">C_手動調參 + 抗積分飽和</option>
+              <option value="D">D_P過低D過高（震盪組）</option>
+              <option value="E" selected>E_我的測試（高增益+抗飽和）</option>
+            </select>
+          </div>
+          <div id="statRight" class="font-mono tabular-nums text-[var(--muted-foreground)]">傾角 0.0° | 恢復 —</div>
+        </div>
+      </div>
+
+      <!-- Visual Flight Arena Canvas -->
+      <div class="w-full overflow-hidden rounded-lg border border-[var(--card-border)]">
+        <canvas id="arenaCanvas" class="w-full block cursor-pointer" style="height:300px"></canvas>
+      </div>
+
+      <!-- Last Impact Scoreboard -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+        <div class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--card-border)]">
+          <div class="text-[var(--muted-foreground)]">左機最大傾角 / 恢復時間</div>
+          <div id="scoreLeftRec" class="font-mono tabular-nums text-sm font-semibold mt-0.5" style="color:#f97316">— / —</div>
+        </div>
+        <div class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--card-border)]">
+          <div class="text-[var(--muted-foreground)]">右機最大傾角 / 恢復時間</div>
+          <div id="scoreRightRec" class="font-mono tabular-nums text-sm font-semibold mt-0.5" style="color:#8b5cf6">— / —</div>
+        </div>
+        <div class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--card-border)]">
+          <div class="text-[var(--muted-foreground)]">左機高度暴衝 / I 項峰值</div>
+          <div id="scoreLeftAlt" class="font-mono tabular-nums text-sm font-semibold mt-0.5" style="color:#f97316">— / —</div>
+        </div>
+        <div class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--card-border)]">
+          <div class="text-[var(--muted-foreground)]">右機高度暴衝 / I 項峰值</div>
+          <div id="scoreRightAlt" class="font-mono tabular-nums text-sm font-semibold mt-0.5" style="color:#8b5cf6">— / —</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Real-time Oscilloscopes & Live Right-Drone PID Tuner -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <!-- Oscilloscopes (2 cols on lg) -->
+      <div class="lg:col-span-2 bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 sm:p-4 space-y-3 min-w-0">
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-semibold">即時飛行黑盒子示波器（Blackbox Live）</span>
+          <span class="text-[var(--muted-foreground)]">橘線＝左機 · 紫線＝右機 · 虛線＝±5° 穩定門檻</span>
+        </div>
+        <div class="space-y-2">
+          <canvas id="chartRoll" class="w-full block rounded border border-[var(--card-border)]" style="height:145px"></canvas>
+          <canvas id="chartIterm" class="w-full block rounded border border-[var(--card-border)]" style="height:135px"></canvas>
+        </div>
+      </div>
+
+      <!-- Live PID Sliders for Right Drone -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 sm:p-4 space-y-3 text-xs">
+        <div class="flex items-center justify-between border-b border-[var(--card-border)] pb-2">
+          <span class="font-semibold">🎛️ 右機即時調參台</span>
+          <span id="customBadge" class="px-2 py-0.5 rounded bg-[var(--content)] text-[var(--muted-foreground)] font-mono">E_我的測試</span>
+        </div>
+
+        <div class="space-y-2.5">
+          <label class="block space-y-1">
+            <div class="flex justify-between">
+              <span class="text-[var(--muted-foreground)]">外環角度 P (angle_kp)</span>
+              <span id="valAngleP" class="font-mono tabular-nums">14.0</span>
+            </div>
+            <input id="slAngleP" type="range" min="4" max="20" step="0.5" value="14.0" class="w-full accent-[var(--primary)]" />
+          </label>
+
+          <label class="block space-y-1">
+            <div class="flex justify-between">
+              <span class="text-[var(--muted-foreground)]">內環角速度 P (rate_kp)</span>
+              <span id="valRateP" class="font-mono tabular-nums">0.055</span>
+            </div>
+            <input id="slRateP" type="range" min="0.010" max="0.080" step="0.001" value="0.055" class="w-full accent-[var(--primary)]" />
+          </label>
+
+          <label class="block space-y-1">
+            <div class="flex justify-between">
+              <span class="text-[var(--muted-foreground)]">內環積分 I (rate_ki)</span>
+              <span id="valRateI" class="font-mono tabular-nums">0.50</span>
+            </div>
+            <input id="slRateI" type="range" min="0.00" max="1.00" step="0.02" value="0.50" class="w-full accent-[var(--primary)]" />
+          </label>
+
+          <label class="block space-y-1">
+            <div class="flex justify-between">
+              <span class="text-[var(--muted-foreground)]">內環阻尼 D (rate_kd)</span>
+              <span id="valRateD" class="font-mono tabular-nums">0.00060</span>
+            </div>
+            <input id="slRateD" type="range" min="0.00000" max="0.00150" step="0.00005" value="0.00060" class="w-full accent-[var(--primary)]" />
+          </label>
+
+          <div class="pt-2 border-t border-[var(--card-border)] flex items-center justify-between gap-2">
+            <div>
+              <div class="font-medium">⚡ 撞後清除並凍結 I 項 (150ms)</div>
+              <div class="text-[var(--muted-foreground)]">消除積分飽和二次反彈與衝頂</div>
+            </div>
+            <input id="chkFreeze" type="checkbox" checked class="w-4 h-4 accent-[var(--primary)] cursor-pointer" />
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 物理與預設 PID 參數（與 Python 專案 config.py 完全一致）
+    // =========================================================================
+    const QUAD = {
+      mass: 0.28,
+      arm: 0.07 / Math.SQRT2, // X-frame roll moment arm = L / sqrt(2)
+      Ixx: 6.0e-4,
+      fmax: 4.0,
+      fmin: 0.05,
+      tau: 0.02,
+      drag: 0.08,
+      g: 9.81,
+      cogTorque: 0.004,
+      gyroNoise: 0.015,
+      gyroLimit: 2000 * Math.PI / 180,
+      gyroLpfHz: 90.0,
+      dtermLpfHz: 100.0,
+      delaySteps: 4, // 4 * 0.5ms = 2.0ms
+      dt: 0.0005     // 2000 Hz physics step
+    };
+
+    const PRESETS = {
+      A: { label: "A_預設", angle_kp: 8.0, max_rate: 600 * Math.PI / 180, kp: 0.020, ki: 0.28, kd: 0.00050, i_limit: 0.25, freeze: false },
+      B: { label: "B_手動調參", angle_kp: 12.0, max_rate: 800 * Math.PI / 180, kp: 0.045, ki: 0.60, kd: 0.00050, i_limit: 0.25, freeze: false },
+      C: { label: "C_抗積分飽和", angle_kp: 12.0, max_rate: 800 * Math.PI / 180, kp: 0.045, ki: 0.60, kd: 0.00050, i_limit: 0.12, freeze: true },
+      D: { label: "D_P過低D過高", angle_kp: 12.0, max_rate: 800 * Math.PI / 180, kp: 0.020, ki: 0.28, kd: 0.00100, i_limit: 0.25, freeze: false },
+      E: { label: "E_我的測試", angle_kp: 14.0, max_rate: 800 * Math.PI / 180, kp: 0.055, ki: 0.50, kd: 0.00060, i_limit: 0.12, freeze: true }
+    };
+
+    function alphaFromHz(hz, dt) {
+      const rc = 1.0 / (2 * Math.PI * hz);
+      return dt / (rc + dt);
+    }
+
+    // deterministic pseudo-gaussian noise so Left & Right drones share identical sensor noise
+    function gaussNoise(seedObj) {
+      seedObj.s = (seedObj.s * 1664525 + 1013904223) >>> 0;
+      const u1 = Math.max(1e-7, seedObj.s / 4294967296);
+      seedObj.s = (seedObj.s * 1664525 + 1013904223) >>> 0;
+      const u2 = seedObj.s / 4294967296;
+      return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+    }
+
+    // =========================================================================
+    // 2. 單機模擬器類別（平面 3-DoF 橫滾＋垂直＋水平，完全對應 Python Roll 軸方程）
+    // =========================================================================
+    class DroneSim {
+      constructor(pidConfig) {
+        this.setPid(pidConfig);
+        this.reset();
+      }
+
+      setPid(cfg) {
+        this.pid = { ...cfg };
+      }
+
+      reset() {
+        this.x = 0.0;
+        this.z = 1.5;
+        this.vx = 0.0;
+        this.vz = 0.0;
+        this.roll = 0.0;      // rad (+ = right wing down / tilting right)
+        this.omega = 0.0;     // rad/s
+        this.rollSp = 0.0;    // rad target
+
+        const hover = QUAD.mass * QUAD.g / 4.0;
+        // 2 pairs of motors: left pair (2 motors, +y) and right pair (2 motors, -y)
+        this.mLeft = hover;
+        this.mRight = hover;
+        this.cmdQueue = [];
+        for (let i = 0; i < QUAD.delaySteps; i++) {
+          this.cmdQueue.push([hover, hover]);
+        }
+
+        this.iterm = Math.max(-this.pid.i_limit, Math.min(this.pid.i_limit, -QUAD.cogTorque));
+        this.altI = 0.0;
+        this.gyroF = 0.0;
+        this.dGyroF = 0.0;
+        this.prevDgyroF = 0.0;
+        this.prevGyroRaw = null;
+        this.freezeTimer = 0.0;
+        this.lastSaturated = false;
+        this.flashTimer = 0.0;
+        this.shockTimer = 0.0;
+        this.shockDir = 1;
+
+        // Impact tracking metrics
+        this.metricActive = false;
+        this.impactStartT = 0;
+        this.maxTiltDeg = 0;
+        this.maxAlt = 1.5;
+        this.maxItermMn = 0;
+        this.lastOutsideT = null;
+        this.settledTimeS = null;
+      }
+
+      applyImpact(deltaOmega, deltaVx) {
+        this.omega += deltaOmega;
+        this.vx += deltaVx;
+        this.rollSp = 0.0;
+        this.shockTimer = 0.35;
+        this.shockDir = deltaOmega >= 0 ? 1 : -1;
+
+        this.metricActive = true;
+        this.impactStartT = simTime;
+        this.maxTiltDeg = Math.abs(this.roll * 180 / Math.PI);
+        this.maxAlt = this.z;
+        this.maxItermMn = Math.abs(this.iterm * 1000);
+        this.lastOutsideT = simTime;
+        this.settledTimeS = null;
+      }
+
+      applyStep(deg) {
+        this.rollSp = deg * Math.PI / 180;
+        this.metricActive = false;
+      }
+
+      step(noiseVal) {
+        const dt = QUAD.dt;
+        const p = this.pid;
+
+        // 1. Gyro sensor + LPF
+        let gyroRaw = this.omega + noiseVal * QUAD.gyroNoise;
+        gyroRaw = Math.max(-QUAD.gyroLimit, Math.min(QUAD.gyroLimit, gyroRaw));
+        const aGyro = alphaFromHz(QUAD.gyroLpfHz, dt);
+        this.gyroF += aGyro * (gyroRaw - this.gyroF);
+
+        // 2. Outer Angle Loop
+        const angleErr = this.rollSp - this.roll;
+        let rateSp = p.angle_kp * angleErr;
+        rateSp = Math.max(-p.max_rate, Math.min(p.max_rate, rateSp));
+
+        // 3. Impact Detection (angular acceleration threshold 3000 rad/s^2)
+        if (this.prevGyroRaw !== null) {
+          const angAcc = Math.abs(gyroRaw - this.prevGyroRaw) / dt;
+          if (p.freeze && angAcc > 3000.0 && this.freezeTimer <= 0) {
+            this.iterm = 0.0;
+            this.freezeTimer = 0.15;
+            this.flashTimer = 0.45;
+          }
+        }
+        this.prevGyroRaw = gyroRaw;
+
+        // 4. Inner Rate PID Loop
+        const err = rateSp - this.gyroF;
+        if (this.freezeTimer > 0) {
+          this.freezeTimer -= dt;
+        } else if (!(p.freeze && this.lastSaturated)) {
+          this.iterm += p.ki * err * dt;
+          this.iterm = Math.max(-p.i_limit, Math.min(p.i_limit, this.iterm));
+        }
+
+        const aD = alphaFromHz(QUAD.dtermLpfHz, dt);
+        this.dGyroF += aD * (this.gyroF - this.dGyroF);
+        const dGyro = (this.dGyroF - this.prevDgyroF) / dt;
+        this.prevDgyroF = this.dGyroF;
+
+        const torqueCmd = p.kp * err + this.iterm - p.kd * dGyro;
+
+        // 5. Altitude PID
+        const ez = 1.5 - this.z;
+        this.altI = Math.max(-2.0, Math.min(2.0, this.altI + ez * dt));
+        const accCmd = 6.0 * ez + 2.0 * this.altI - 4.0 * this.vz;
+        const tiltComp = Math.max(Math.cos(this.roll), 0.3);
+        let thrustCmd = QUAD.mass * (QUAD.g + accCmd) / tiltComp;
+        thrustCmd = Math.max(0.0, Math.min(4 * QUAD.fmax * 0.9, thrustCmd));
+
+        // 6. X-Frame Mixing (Left 2 motors produce +roll torque, Right 2 produce -roll torque)
+        // Total T = 2*fL + 2*fR ; tau_x = 2*arm*(fL - fR)
+        const base = thrustCmd / 4.0;
+        const diff = torqueCmd / (4.0 * QUAD.arm);
+        let fL = base + diff;
+        let fR = base - diff;
+        let sat = false;
+        const hi = Math.max(fL, fR);
+        if (hi > QUAD.fmax) {
+          const shift = hi - QUAD.fmax;
+          fL -= shift;
+          fR -= shift;
+          sat = true;
+        }
+        const lo = Math.min(fL, fR);
+        if (lo < QUAD.fmin) {
+          const shift = QUAD.fmin - lo;
+          fL += shift;
+          fR += shift;
+          sat = sat || Math.max(fL, fR) > QUAD.fmax;
+        }
+        fL = Math.max(QUAD.fmin, Math.min(QUAD.fmax, fL));
+        fR = Math.max(QUAD.fmin, Math.min(QUAD.fmax, fR));
+        this.lastSaturated = sat;
+
+        // 7. Control Delay Queue + Motor First-Order Lag
+        this.cmdQueue.push([fL, fR]);
+        const delayed = this.cmdQueue.shift();
+        this.mLeft += (delayed[0] - this.mLeft) * (dt / QUAD.tau);
+        this.mRight += (delayed[1] - this.mRight) * (dt / QUAD.tau);
+
+        // 8. Rigid-body Dynamics
+        const totalT = 2.0 * (this.mLeft + this.mRight);
+        const tau = 2.0 * QUAD.arm * (this.mLeft - this.mRight) + QUAD.cogTorque;
+
+        // Roll +x tilts thrust vector in +x screen direction
+        const ax = (totalT * Math.sin(this.roll) - QUAD.drag * this.vx) / QUAD.mass;
+        const az = (totalT * Math.cos(this.roll) - QUAD.drag * this.vz) / QUAD.mass - QUAD.g;
+        const alpha = tau / QUAD.Ixx;
+
+        this.vx += ax * dt;
+        this.vz += az * dt;
+        this.x += this.vx * dt;
+        // soft horizontal centering tether so drone stays inside showcase arena after drift
+        this.x *= 0.9996;
+        this.z = Math.max(0.15, this.z + this.vz * dt);
+        this.omega += alpha * dt;
+        this.roll += this.omega * dt;
+
+        if (this.flashTimer > 0) this.flashTimer = Math.max(0, this.flashTimer - dt);
+        if (this.shockTimer > 0) this.shockTimer = Math.max(0, this.shockTimer - dt);
+
+        // 9. Update post-impact metrics
+        if (this.metricActive) {
+          const deg = Math.abs(this.roll * 180 / Math.PI);
+          if (deg > this.maxTiltDeg) this.maxTiltDeg = deg;
+          if (this.z > this.maxAlt) this.maxAlt = this.z;
+          const imn = Math.abs(this.iterm * 1000);
+          if (imn > this.maxItermMn) this.maxItermMn = imn;
+
+          if (deg > 5.0) {
+            this.lastOutsideT = simTime;
+            this.settledTimeS = null;
+          } else if (simTime - this.lastOutsideT > 0.25 && this.settledTimeS === null) {
+            this.settledTimeS = Math.max(0, this.lastOutsideT - this.impactStartT);
+          }
+        }
+      }
+    }
+
+    // =========================================================================
+    // 3. 狀態初始化與 UI 綁定
+    // =========================================================================
+    let simTime = 0.0;
+    let playSpeed = 0.4;
+    let paused = false;
+    const rngSeed = { s: 1234567 };
+
+    const droneLeft = new DroneSim(PRESETS.B);
+    const droneRight = new DroneSim(PRESETS.E);
+
+    const HISTORY_LEN = 360; // ~3 seconds of oscilloscope trace
+    const histT = [];
+    const histRollL = [], histRollR = [];
+    const histIL = [], histIR = [];
+
+    function resetAll() {
+      simTime = 0;
+      droneLeft.reset();
+      droneRight.reset();
+      histT.length = 0;
+      histRollL.length = 0;
+      histRollR.length = 0;
+      histIL.length = 0;
+      histIR.length = 0;
+      document.getElementById("scoreLeftRec").textContent = "— / —";
+      document.getElementById("scoreRightRec").textContent = "— / —";
+      document.getElementById("scoreLeftAlt").textContent = "— / —";
+      document.getElementById("scoreRightAlt").textContent = "— / —";
+    }
+
+    function triggerImpact(sign) {
+      const mag = parseFloat(document.getElementById("impactStrength").value);
+      const dw = sign * mag;
+      const dvx = sign * 0.9;
+      droneLeft.applyImpact(dw, dvx);
+      droneRight.applyImpact(dw, dvx);
+    }
+
+    document.getElementById("btnHitRight").addEventListener("click", () => triggerImpact(1));
+    document.getElementById("btnHitLeft").addEventListener("click", () => triggerImpact(-1));
+    document.getElementById("btnStep20").addEventListener("click", () => {
+      const next = droneLeft.rollSp === 0 ? 20 : 0;
+      droneLeft.applyStep(next);
+      droneRight.applyStep(next);
+    });
+    document.getElementById("btnReset").addEventListener("click", resetAll);
+
+    // Click on arena canvas to whack drones
+    const arenaCanvas = document.getElementById("arenaCanvas");
+    arenaCanvas.addEventListener("click", (e) => {
+      const rect = arenaCanvas.getBoundingClientRect();
+      const relX = (e.clientX - rect.left) / rect.width;
+      triggerImpact((relX % 0.5) < 0.25 ? 1 : -1);
+    });
+
+    // Speed buttons
+    document.querySelectorAll(".speed-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        playSpeed = parseFloat(btn.dataset.speed);
+        paused = false;
+        document.getElementById("btnPause").textContent = "⏸ 暫停";
+        document.querySelectorAll(".speed-btn").forEach(b => {
+          b.classList.remove("bg-[var(--primary)]", "text-[var(--primary-foreground)]");
+        });
+        btn.classList.add("bg-[var(--primary)]", "text-[var(--primary-foreground)]");
+      });
+    });
+
+    document.getElementById("btnPause").addEventListener("click", (e) => {
+      paused = !paused;
+      e.currentTarget.textContent = paused ? "▶ 繼續" : "⏸ 暫停";
+    });
+
+    document.getElementById("impactStrength").addEventListener("input", (e) => {
+      const v = parseFloat(e.target.value);
+      document.getElementById("impactReadout").textContent = `${v} rad/s (${Math.round(v * 180 / Math.PI)}°/s)`;
+    });
+
+    // Preset selectors & Sliders
+    document.getElementById("selLeft").addEventListener("change", (e) => {
+      droneLeft.setPid(PRESETS[e.target.value]);
+      droneLeft.reset();
+    });
+
+    function syncSlidersFromPreset(p) {
+      document.getElementById("slAngleP").value = p.angle_kp;
+      document.getElementById("slRateP").value = p.kp;
+      document.getElementById("slRateI").value = p.ki;
+      document.getElementById("slRateD").value = p.kd;
+      document.getElementById("chkFreeze").checked = p.freeze;
+      updateSliderLabels(p.label);
+    }
+
+    function updateSliderLabels(badgeText) {
+      document.getElementById("valAngleP").textContent = parseFloat(document.getElementById("slAngleP").value).toFixed(1);
+      document.getElementById("valRateP").textContent = parseFloat(document.getElementById("slRateP").value).toFixed(3);
+      document.getElementById("valRateI").textContent = parseFloat(document.getElementById("slRateI").value).toFixed(2);
+      document.getElementById("valRateD").textContent = parseFloat(document.getElementById("slRateD").value).toFixed(5);
+      document.getElementById("customBadge").textContent = badgeText;
+    }
+
+    function applyCustomRightPid() {
+      const freeze = document.getElementById("chkFreeze").checked;
+      droneRight.setPid({
+        label: "自訂參數",
+        angle_kp: parseFloat(document.getElementById("slAngleP").value),
+        max_rate: 800 * Math.PI / 180,
+        kp: parseFloat(document.getElementById("slRateP").value),
+        ki: parseFloat(document.getElementById("slRateI").value),
+        kd: parseFloat(document.getElementById("slRateD").value),
+        i_limit: freeze ? 0.12 : 0.25,
+        freeze
+      });
+      updateSliderLabels("自訂微調中");
+    }
+
+    document.getElementById("selRight").addEventListener("change", (e) => {
+      const p = PRESETS[e.target.value];
+      droneRight.setPid(p);
+      syncSlidersFromPreset(p);
+      droneRight.reset();
+    });
+
+    ["slAngleP", "slRateP", "slRateI", "slRateD", "chkFreeze"].forEach(id => {
+      document.getElementById(id).addEventListener("input", applyCustomRightPid);
+    });
+
+    // =========================================================================
+    // 4. Canvas 繪圖（支援深淺色主題即時切換）
+    // =========================================================================
+    function getThemeColors() {
+      const isLight = document.documentElement.classList.contains("light");
+      const cs = getComputedStyle(document.documentElement);
+      const fg = cs.getPropertyValue("--foreground").trim() || (isLight ? "#0f172a" : "#f8fafc");
+      const muted = cs.getPropertyValue("--muted-foreground").trim() || (isLight ? "#64748b" : "#94a3b8");
+      const grid = isLight ? "rgba(15,23,42,0.08)" : "rgba(248,250,252,0.08)";
+      const bg = isLight ? "rgba(241,245,249,0.7)" : "rgba(15,23,42,0.55)";
+      return { isLight, fg, muted, grid, bg, left: "#f97316", right: "#8b5cf6" };
+    }
+
+    function resizeCanvas(canvas) {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.max(200, Math.floor(rect.width * dpr));
+      const h = Math.max(100, Math.floor(rect.height * dpr));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { ctx, w: rect.width, h: rect.height };
+    }
+
+    function drawDroneInCell(ctx, cx, cyBase, drone, accentColor, label, theme) {
+      // Map z=1.5m to cyBase; scale 1m = 95px
+      const scale = 95;
+      const px = cx + Math.max(-95, Math.min(95, drone.x * 55));
+      const py = cyBase - (drone.z - 1.5) * scale;
+      const R = 48; // 20cm spherical cage radius in px
+
+      // Target hover altitude guide line
+      ctx.save();
+      ctx.strokeStyle = theme.grid;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(cx - 125, cyBase);
+      ctx.lineTo(cx + 125, cyBase);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Impact shockwave arrow/ring
+      if (drone.shockTimer > 0) {
+        const p = drone.shockTimer / 0.35;
+        ctx.strokeStyle = `rgba(239, 68, 68, ${p * 0.85})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(px, py, R + (1 - p) * 34, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Impact arrow
+        const dir = drone.shockDir;
+        const ax = px - dir * (R + 28);
+        ctx.fillStyle = `rgba(239, 68, 68, ${p})`;
+        ctx.font = "bold 13px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("💥 撞擊!", ax, py - 10);
+      }
+
+      // Freeze status badge above drone
+      if (drone.flashTimer > 0) {
+        ctx.fillStyle = "#10b981";
+        ctx.font = "bold 12px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("⚡ 偵測碰撞 → I 項歸零凍結!", px, py - R - 16);
+      } else if (Math.abs(drone.iterm) > 0.20) {
+        ctx.fillStyle = "#ef4444";
+        ctx.font = "bold 12px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("⚠️ I 項積分飽和! (二次反彈+衝頂)", px, py - R - 16);
+      }
+
+      // Translate & rotate to drone body frame
+      ctx.translate(px, py);
+      ctx.rotate(drone.roll);
+
+      // Thrust plumes (downward from left & right motor arms)
+      const armPx = R * 0.68;
+      const lenL = Math.min(58, (drone.mLeft / QUAD.fmax) * 56);
+      const lenR = Math.min(58, (drone.mRight / QUAD.fmax) * 56);
+
+      // Left motor plume
+      const gradL = ctx.createLinearGradient(-armPx, 4, -armPx, 4 + lenL);
+      gradL.addColorStop(0, accentColor);
+      gradL.addColorStop(1, "rgba(249,115,22,0)");
+      ctx.fillStyle = gradL;
+      ctx.beginPath();
+      ctx.moveTo(-armPx - 6, 4);
+      ctx.lineTo(-armPx + 6, 4);
+      ctx.lineTo(-armPx, 6 + lenL);
+      ctx.closePath();
+      ctx.fill();
+
+      // Right motor plume
+      const gradR = ctx.createLinearGradient(armPx, 4, armPx, 4 + lenR);
+      gradR.addColorStop(0, accentColor);
+      gradR.addColorStop(1, "rgba(139,92,246,0)");
+      ctx.fillStyle = gradR;
+      ctx.beginPath();
+      ctx.moveTo(armPx - 6, 4);
+      ctx.lineTo(armPx + 6, 4);
+      ctx.lineTo(armPx, 6 + lenR);
+      ctx.closePath();
+      ctx.fill();
+
+      // Spherical Drone Soccer Protective Cage (outer ring + geodesic ellipses + ribs)
+      ctx.strokeStyle = accentColor;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, R, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.lineWidth = 1.1;
+      ctx.globalAlpha = 0.55;
+      [0.38, 0.72].forEach(ratio => {
+        ctx.beginPath();
+        ctx.ellipse(0, 0, R, R * ratio, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(0, 0, R * ratio, R, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      });
+      ctx.globalAlpha = 1.0;
+
+      // Inner quadrotor carbon arm + FC hub + propellers
+      ctx.strokeStyle = theme.fg;
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(-armPx, 0);
+      ctx.lineTo(armPx, 0);
+      ctx.stroke();
+
+      // Flight controller center box & "up" orientation pointer
+      ctx.fillStyle = accentColor;
+      ctx.fillRect(-10, -6, 20, 12);
+      ctx.beginPath();
+      ctx.moveTo(0, -17);
+      ctx.lineTo(-5, -7);
+      ctx.lineTo(5, -7);
+      ctx.closePath();
+      ctx.fill();
+
+      // Propellers spinning blur
+      const spinOffset = Math.sin(simTime * 75) * 4;
+      ctx.strokeStyle = theme.fg;
+      ctx.lineWidth = 2;
+      [-armPx, armPx].forEach(mx => {
+        ctx.beginPath();
+        ctx.moveTo(mx - 14 + spinOffset * 0.3, -5);
+        ctx.lineTo(mx + 14 - spinOffset * 0.3, -5);
+        ctx.stroke();
+      });
+
+      ctx.restore();
+
+      // Bottom telemetry bar (I-term meter + altitude tag)
+      const deg = (drone.roll * 180 / Math.PI).toFixed(1);
+      const alt = drone.z.toFixed(2);
+      const itermMn = (drone.iterm * 1000).toFixed(0);
+      ctx.fillStyle = theme.fg;
+      ctx.font = "12px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(`${label}  |  Roll: ${deg}°  |  高度: ${alt}m  |  I項: ${itermMn} mN·m`, cx, 284);
+    }
+
+    function drawArena(theme) {
+      const { ctx, w, h } = resizeCanvas(arenaCanvas);
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = theme.bg;
+      ctx.fillRect(0, 0, w, h);
+
+      // Subtle background grid
+      ctx.strokeStyle = theme.grid;
+      ctx.lineWidth = 1;
+      for (let gx = 40; gx < w; gx += 40) {
+        ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
+      }
+      for (let gy = 40; gy < h; gy += 40) {
+        ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
+      }
+
+      // Divider between Left & Right arena
+      ctx.strokeStyle = theme.grid;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(w / 2, 12);
+      ctx.lineTo(w / 2, h - 12);
+      ctx.stroke();
+
+      ctx.fillStyle = theme.muted;
+      ctx.font = "12px sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText("1.5m 目標懸停高度虛線（點擊畫面任意處可直接撞擊球機）", 12, 20);
+
+      const cyBase = h * 0.56;
+      drawDroneInCell(ctx, w * 0.25, cyBase, droneLeft, theme.left, droneLeft.pid.label, theme);
+      drawDroneInCell(ctx, w * 0.75, cyBase, droneRight, theme.right, droneRight.pid.label, theme);
+    }
+
+    function drawChart(canvasId, seriesL, seriesR, yMin, yMax, title, thresholdDeg, theme) {
+      const canvas = document.getElementById(canvasId);
+      const { ctx, w, h } = resizeCanvas(canvas);
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = theme.bg;
+      ctx.fillRect(0, 0, w, h);
+
+      const padL = 46, padR = 12, padT = 22, padB = 18;
+      const pw = w - padL - padR;
+      const ph = h - padT - padB;
+      const yToPx = (v) => padT + ph * (1 - (v - yMin) / (yMax - yMin));
+
+      // Zero line
+      ctx.strokeStyle = theme.grid;
+      ctx.lineWidth = 1;
+      const y0 = yToPx(0);
+      ctx.beginPath(); ctx.moveTo(padL, y0); ctx.lineTo(w - padR, y0); ctx.stroke();
+
+      // ±5° threshold lines
+      if (thresholdDeg) {
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = theme.muted;
+        ctx.globalAlpha = 0.45;
+        [thresholdDeg, -thresholdDeg].forEach(th => {
+          const yt = yToPx(th);
+          ctx.beginPath(); ctx.moveTo(padL, yt); ctx.lineTo(w - padR, yt); ctx.stroke();
+        });
+        ctx.restore();
+      }
+
+      // Y-axis labels
+      ctx.fillStyle = theme.muted;
+      ctx.font = "12px monospace";
+      ctx.textAlign = "right";
+      ctx.fillText(String(yMax), padL - 6, padT + 8);
+      ctx.fillText("0", padL - 6, y0 + 4);
+      ctx.fillText(String(yMin), padL - 6, padT + ph);
+
+      ctx.textAlign = "left";
+      ctx.fillStyle = theme.fg;
+      ctx.font = "bold 12px sans-serif";
+      ctx.fillText(title, padL, 15);
+
+      function plotLine(arr, color) {
+        if (arr.length < 2) return;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let i = 0; i < arr.length; i++) {
+          const x = padL + (i / (HISTORY_LEN - 1)) * pw;
+          const v = Math.max(yMin, Math.min(yMax, arr[i]));
+          const y = yToPx(v);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+
+      plotLine(seriesL, theme.left);
+      plotLine(seriesR, theme.right);
+    }
+
+    function updateReadouts() {
+      const fmtRec = (d) => {
+        if (!d.metricActive) return "— / —";
+        const rec = d.settledTimeS !== null ? `${(d.settledTimeS * 1000).toFixed(0)} ms` : "恢復中...";
+        return `${d.maxTiltDeg.toFixed(1)}° / ${rec}`;
+      };
+      const fmtAlt = (d) => {
+        if (!d.metricActive) return "— / —";
+        const dh = Math.max(0, d.maxAlt - 1.5);
+        return `+${(dh * 100).toFixed(0)} cm / ${d.maxItermMn.toFixed(0)} mN·m`;
+      };
+
+      document.getElementById("scoreLeftRec").textContent = fmtRec(droneLeft);
+      document.getElementById("scoreRightRec").textContent = fmtRec(droneRight);
+      document.getElementById("scoreLeftAlt").textContent = fmtAlt(droneLeft);
+      document.getElementById("scoreRightAlt").textContent = fmtAlt(droneRight);
+
+      document.getElementById("statLeft").textContent =
+        `傾角 ${(droneLeft.roll * 180 / Math.PI).toFixed(1)}° | ${droneLeft.settledTimeS !== null ? (droneLeft.settledTimeS * 1000).toFixed(0) + "ms" : "即時"}`;
+      document.getElementById("statRight").textContent =
+        `傾角 ${(droneRight.roll * 180 / Math.PI).toFixed(1)}° | ${droneRight.settledTimeS !== null ? (droneRight.settledTimeS * 1000).toFixed(0) + "ms" : "即時"}`;
+    }
+
+    function drawAll() {
+      const theme = getThemeColors();
+      drawArena(theme);
+      drawChart("chartRoll", histRollL, histRollR, -45, 45, "傾斜角 Roll [deg]（±5° 虛線內為穩定）", 5, theme);
+      drawChart("chartIterm", histIL, histIR, -270, 270, "積分項 Roll I-term [mN·m]（觀察左機飽和 vs 右機歸零凍結）", null, theme);
+    }
+
+    window.addEventListener("themechange", drawAll);
+    window.addEventListener("resize", drawAll);
+
+    // =========================================================================
+    // 5. 動畫主迴圈 + 開場自動示範一次撞擊
+    // =========================================================================
+    let lastRaf = performance.now();
+    let sampleAccum = 0;
+
+    function loop(now) {
+      const wallDt = Math.min(0.05, (now - lastRaf) / 1000);
+      lastRaf = now;
+
+      if (!paused) {
+        const simAdvance = wallDt * playSpeed;
+        const steps = Math.max(1, Math.round(simAdvance / QUAD.dt));
+        for (let i = 0; i < steps; i++) {
+          simTime += QUAD.dt;
+          const n = gaussNoise(rngSeed);
+          droneLeft.step(n);
+          droneRight.step(n);
+
+          sampleAccum += QUAD.dt;
+          if (sampleAccum >= 0.008) {
+            sampleAccum = 0;
+            histT.push(simTime);
+            histRollL.push(droneLeft.roll * 180 / Math.PI);
+            histRollR.push(droneRight.roll * 180 / Math.PI);
+            histIL.push(droneLeft.iterm * 1000);
+            histIR.push(droneRight.iterm * 1000);
+            if (histT.length > HISTORY_LEN) {
+              histT.shift(); histRollL.shift(); histRollR.shift(); histIL.shift(); histIR.shift();
+            }
+          }
+        }
+        updateReadouts();
+      }
+
+      drawAll();
+      requestAnimationFrame(loop);
+    }
+
+    // Trigger an automatic demo collision 0.8s after opening so presenter sees immediate action
+    setTimeout(() => triggerImpact(1), 800);
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
