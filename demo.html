@@ -29,7 +29,7 @@
     <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 sm:p-4 space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="min-w-0">
-          <h1 class="text-base sm:text-lg font-semibold tracking-tight">無人機足球機（20cm 無刷球籠）碰撞恢復互動展示</h1>
+          <h1 class="text-base sm:text-lg font-semibold tracking-tight">無人機足球機（20cm 無刷 vs 天穹有刷）碰撞恢復互動展示</h1>
           <p class="text-xs text-[var(--muted-foreground)] mt-0.5">2 kHz 六自由度剛體物理引擎 · 同場雙機即時對照（可以直接點擊下方按鈕或點選球機施予撞擊）</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
@@ -76,10 +76,10 @@
             <span class="font-semibold">左機（對照組）：</span>
             <select id="selLeft" class="bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded px-2 py-1 text-xs">
               <option value="A">A_預設（出廠保守值）</option>
-              <option value="B" selected>B_手動調參（無抗飽和）</option>
+              <option value="B">B_手動調參（無抗飽和）</option>
               <option value="C">C_手動調參 + 抗積分飽和</option>
               <option value="D">D_P過低D過高（震盪組）</option>
-              <option value="E">E_我的測試（高增益+抗飽和）</option>
+              <option value="E" selected>E_天穹有刷機（100g / 1020有刷 / 2S）</option>
             </select>
           </div>
           <div id="statLeft" class="font-mono tabular-nums text-[var(--muted-foreground)]">傾角 0.0° | 恢復 —</div>
@@ -92,9 +92,9 @@
             <select id="selRight" class="bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded px-2 py-1 text-xs">
               <option value="A">A_預設（出廠保守值）</option>
               <option value="B">B_手動調參（無抗飽和）</option>
-              <option value="C">C_手動調參 + 抗積分飽和</option>
+              <option value="C" selected>C_手動調參 + 抗積分飽和</option>
               <option value="D">D_P過低D過高（震盪組）</option>
-              <option value="E" selected>E_我的測試（高增益+抗飽和）</option>
+              <option value="E">E_天穹有刷機（100g / 1020有刷 / 2S）</option>
             </select>
           </div>
           <div id="statRight" class="font-mono tabular-nums text-[var(--muted-foreground)]">傾角 0.0° | 恢復 —</div>
@@ -145,40 +145,40 @@
       <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 sm:p-4 space-y-3 text-xs">
         <div class="flex items-center justify-between border-b border-[var(--card-border)] pb-2">
           <span class="font-semibold">🎛️ 右機即時調參台</span>
-          <span id="customBadge" class="px-2 py-0.5 rounded bg-[var(--content)] text-[var(--muted-foreground)] font-mono">E_我的測試</span>
+          <span id="customBadge" class="px-2 py-0.5 rounded bg-[var(--content)] text-[var(--muted-foreground)] font-mono">C_抗積分飽和</span>
         </div>
 
         <div class="space-y-2.5">
           <label class="block space-y-1">
             <div class="flex justify-between">
               <span class="text-[var(--muted-foreground)]">外環角度 P (angle_kp)</span>
-              <span id="valAngleP" class="font-mono tabular-nums">14.0</span>
+              <span id="valAngleP" class="font-mono tabular-nums">12.0</span>
             </div>
-            <input id="slAngleP" type="range" min="4" max="20" step="0.5" value="14.0" class="w-full accent-[var(--primary)]" />
+            <input id="slAngleP" type="range" min="4" max="20" step="0.5" value="12.0" class="w-full accent-[var(--primary)]" />
           </label>
 
           <label class="block space-y-1">
             <div class="flex justify-between">
               <span class="text-[var(--muted-foreground)]">內環角速度 P (rate_kp)</span>
-              <span id="valRateP" class="font-mono tabular-nums">0.055</span>
+              <span id="valRateP" class="font-mono tabular-nums">0.045</span>
             </div>
-            <input id="slRateP" type="range" min="0.010" max="0.080" step="0.001" value="0.055" class="w-full accent-[var(--primary)]" />
+            <input id="slRateP" type="range" min="0.005" max="0.080" step="0.001" value="0.045" class="w-full accent-[var(--primary)]" />
           </label>
 
           <label class="block space-y-1">
             <div class="flex justify-between">
               <span class="text-[var(--muted-foreground)]">內環積分 I (rate_ki)</span>
-              <span id="valRateI" class="font-mono tabular-nums">0.50</span>
+              <span id="valRateI" class="font-mono tabular-nums">0.60</span>
             </div>
-            <input id="slRateI" type="range" min="0.00" max="1.00" step="0.02" value="0.50" class="w-full accent-[var(--primary)]" />
+            <input id="slRateI" type="range" min="0.00" max="1.00" step="0.02" value="0.60" class="w-full accent-[var(--primary)]" />
           </label>
 
           <label class="block space-y-1">
             <div class="flex justify-between">
               <span class="text-[var(--muted-foreground)]">內環阻尼 D (rate_kd)</span>
-              <span id="valRateD" class="font-mono tabular-nums">0.00060</span>
+              <span id="valRateD" class="font-mono tabular-nums">0.00050</span>
             </div>
-            <input id="slRateD" type="range" min="0.00000" max="0.00150" step="0.00005" value="0.00060" class="w-full accent-[var(--primary)]" />
+            <input id="slRateD" type="range" min="0.00000" max="0.00150" step="0.00005" value="0.00050" class="w-full accent-[var(--primary)]" />
           </label>
 
           <div class="pt-2 border-t border-[var(--card-border)] flex items-center justify-between gap-2">
@@ -216,12 +216,23 @@
       dt: 0.0005     // 2000 Hz physics step
     };
 
+    const QUAD_BRUSHED_1020 = {
+      ...QUAD,
+      mass: 0.10,
+      arm: 0.059 / Math.SQRT2, // 軸距 118 mm
+      Ixx: 2.2e-4,
+      fmax: 0.60,
+      fmin: 0.02,
+      tau: 0.04,
+      drag: 0.06
+    };
+
     const PRESETS = {
       A: { label: "A_預設", angle_kp: 8.0, max_rate: 600 * Math.PI / 180, kp: 0.020, ki: 0.28, kd: 0.00050, i_limit: 0.25, freeze: false },
       B: { label: "B_手動調參", angle_kp: 12.0, max_rate: 800 * Math.PI / 180, kp: 0.045, ki: 0.60, kd: 0.00050, i_limit: 0.25, freeze: false },
       C: { label: "C_抗積分飽和", angle_kp: 12.0, max_rate: 800 * Math.PI / 180, kp: 0.045, ki: 0.60, kd: 0.00050, i_limit: 0.12, freeze: true },
       D: { label: "D_P過低D過高", angle_kp: 12.0, max_rate: 800 * Math.PI / 180, kp: 0.020, ki: 0.28, kd: 0.00100, i_limit: 0.25, freeze: false },
-      E: { label: "E_我的測試", angle_kp: 14.0, max_rate: 800 * Math.PI / 180, kp: 0.055, ki: 0.50, kd: 0.00060, i_limit: 0.12, freeze: true }
+      E: { label: "E_天穹有刷機", angle_kp: 6.0, max_rate: 500 * Math.PI / 180, kp: 0.008, ki: 0.10, kd: 0.00018, i_limit: 0.08, freeze: false, quad: QUAD_BRUSHED_1020 }
     };
 
     function alphaFromHz(hz, dt) {
@@ -249,9 +260,11 @@
 
       setPid(cfg) {
         this.pid = { ...cfg };
+        this.quad = cfg.quad || QUAD;
       }
 
       reset() {
+        const q = this.quad;
         this.x = 0.0;
         this.z = 1.5;
         this.vx = 0.0;
@@ -260,16 +273,16 @@
         this.omega = 0.0;     // rad/s
         this.rollSp = 0.0;    // rad target
 
-        const hover = QUAD.mass * QUAD.g / 4.0;
+        const hover = q.mass * q.g / 4.0;
         // 2 pairs of motors: left pair (2 motors, +y) and right pair (2 motors, -y)
         this.mLeft = hover;
         this.mRight = hover;
         this.cmdQueue = [];
-        for (let i = 0; i < QUAD.delaySteps; i++) {
+        for (let i = 0; i < q.delaySteps; i++) {
           this.cmdQueue.push([hover, hover]);
         }
 
-        this.iterm = Math.max(-this.pid.i_limit, Math.min(this.pid.i_limit, -QUAD.cogTorque));
+        this.iterm = Math.max(-this.pid.i_limit, Math.min(this.pid.i_limit, -q.cogTorque));
         this.altI = 0.0;
         this.gyroF = 0.0;
         this.dGyroF = 0.0;
@@ -313,13 +326,14 @@
       }
 
       step(noiseVal) {
-        const dt = QUAD.dt;
+        const q = this.quad;
+        const dt = q.dt;
         const p = this.pid;
 
         // 1. Gyro sensor + LPF
-        let gyroRaw = this.omega + noiseVal * QUAD.gyroNoise;
-        gyroRaw = Math.max(-QUAD.gyroLimit, Math.min(QUAD.gyroLimit, gyroRaw));
-        const aGyro = alphaFromHz(QUAD.gyroLpfHz, dt);
+        let gyroRaw = this.omega + noiseVal * q.gyroNoise;
+        gyroRaw = Math.max(-q.gyroLimit, Math.min(q.gyroLimit, gyroRaw));
+        const aGyro = alphaFromHz(q.gyroLpfHz, dt);
         this.gyroF += aGyro * (gyroRaw - this.gyroF);
 
         // 2. Outer Angle Loop
@@ -347,7 +361,7 @@
           this.iterm = Math.max(-p.i_limit, Math.min(p.i_limit, this.iterm));
         }
 
-        const aD = alphaFromHz(QUAD.dtermLpfHz, dt);
+        const aD = alphaFromHz(q.dtermLpfHz, dt);
         this.dGyroF += aD * (this.gyroF - this.dGyroF);
         const dGyro = (this.dGyroF - this.prevDgyroF) / dt;
         this.prevDgyroF = this.dGyroF;
@@ -359,48 +373,48 @@
         this.altI = Math.max(-2.0, Math.min(2.0, this.altI + ez * dt));
         const accCmd = 6.0 * ez + 2.0 * this.altI - 4.0 * this.vz;
         const tiltComp = Math.max(Math.cos(this.roll), 0.3);
-        let thrustCmd = QUAD.mass * (QUAD.g + accCmd) / tiltComp;
-        thrustCmd = Math.max(0.0, Math.min(4 * QUAD.fmax * 0.9, thrustCmd));
+        let thrustCmd = q.mass * (q.g + accCmd) / tiltComp;
+        thrustCmd = Math.max(0.0, Math.min(4 * q.fmax * 0.9, thrustCmd));
 
         // 6. X-Frame Mixing (Left 2 motors produce +roll torque, Right 2 produce -roll torque)
         // Total T = 2*fL + 2*fR ; tau_x = 2*arm*(fL - fR)
         const base = thrustCmd / 4.0;
-        const diff = torqueCmd / (4.0 * QUAD.arm);
+        const diff = torqueCmd / (4.0 * q.arm);
         let fL = base + diff;
         let fR = base - diff;
         let sat = false;
         const hi = Math.max(fL, fR);
-        if (hi > QUAD.fmax) {
-          const shift = hi - QUAD.fmax;
+        if (hi > q.fmax) {
+          const shift = hi - q.fmax;
           fL -= shift;
           fR -= shift;
           sat = true;
         }
         const lo = Math.min(fL, fR);
-        if (lo < QUAD.fmin) {
-          const shift = QUAD.fmin - lo;
+        if (lo < q.fmin) {
+          const shift = q.fmin - lo;
           fL += shift;
           fR += shift;
-          sat = sat || Math.max(fL, fR) > QUAD.fmax;
+          sat = sat || Math.max(fL, fR) > q.fmax;
         }
-        fL = Math.max(QUAD.fmin, Math.min(QUAD.fmax, fL));
-        fR = Math.max(QUAD.fmin, Math.min(QUAD.fmax, fR));
+        fL = Math.max(q.fmin, Math.min(q.fmax, fL));
+        fR = Math.max(q.fmin, Math.min(q.fmax, fR));
         this.lastSaturated = sat;
 
         // 7. Control Delay Queue + Motor First-Order Lag
         this.cmdQueue.push([fL, fR]);
         const delayed = this.cmdQueue.shift();
-        this.mLeft += (delayed[0] - this.mLeft) * (dt / QUAD.tau);
-        this.mRight += (delayed[1] - this.mRight) * (dt / QUAD.tau);
+        this.mLeft += (delayed[0] - this.mLeft) * (dt / q.tau);
+        this.mRight += (delayed[1] - this.mRight) * (dt / q.tau);
 
         // 8. Rigid-body Dynamics
         const totalT = 2.0 * (this.mLeft + this.mRight);
-        const tau = 2.0 * QUAD.arm * (this.mLeft - this.mRight) + QUAD.cogTorque;
+        const tau = 2.0 * q.arm * (this.mLeft - this.mRight) + q.cogTorque;
 
         // Roll +x tilts thrust vector in +x screen direction
-        const ax = (totalT * Math.sin(this.roll) - QUAD.drag * this.vx) / QUAD.mass;
-        const az = (totalT * Math.cos(this.roll) - QUAD.drag * this.vz) / QUAD.mass - QUAD.g;
-        const alpha = tau / QUAD.Ixx;
+        const ax = (totalT * Math.sin(this.roll) - q.drag * this.vx) / q.mass;
+        const az = (totalT * Math.cos(this.roll) - q.drag * this.vz) / q.mass - q.g;
+        const alpha = tau / q.Ixx;
 
         this.vx += ax * dt;
         this.vz += az * dt;
@@ -440,8 +454,8 @@
     let paused = false;
     const rngSeed = { s: 1234567 };
 
-    const droneLeft = new DroneSim(PRESETS.B);
-    const droneRight = new DroneSim(PRESETS.E);
+    const droneLeft = new DroneSim(PRESETS.E);
+    const droneRight = new DroneSim(PRESETS.C);
 
     const HISTORY_LEN = 360; // ~3 seconds of oscilloscope trace
     const histT = [];
@@ -536,18 +550,22 @@
 
     function applyCustomRightPid() {
       const freeze = document.getElementById("chkFreeze").checked;
+      const isBrushed = droneRight.quad === QUAD_BRUSHED_1020;
       droneRight.setPid({
         label: "自訂參數",
         angle_kp: parseFloat(document.getElementById("slAngleP").value),
-        max_rate: 800 * Math.PI / 180,
+        max_rate: droneRight.pid.max_rate,
         kp: parseFloat(document.getElementById("slRateP").value),
         ki: parseFloat(document.getElementById("slRateI").value),
         kd: parseFloat(document.getElementById("slRateD").value),
-        i_limit: freeze ? 0.12 : 0.25,
-        freeze
+        i_limit: isBrushed ? (freeze ? 0.05 : 0.08) : (freeze ? 0.12 : 0.25),
+        freeze,
+        quad: droneRight.quad
       });
       updateSliderLabels("自訂微調中");
     }
+
+    syncSlidersFromPreset(PRESETS.C);
 
     document.getElementById("selRight").addEventListener("change", (e) => {
       const p = PRESETS[e.target.value];
@@ -628,7 +646,7 @@
         ctx.font = "bold 12px sans-serif";
         ctx.textAlign = "center";
         ctx.fillText("⚡ 偵測碰撞 → I 項歸零凍結!", px, py - R - 16);
-      } else if (Math.abs(drone.iterm) > 0.20) {
+      } else if (Math.abs(drone.iterm) > drone.pid.i_limit * 0.80) {
         ctx.fillStyle = "#ef4444";
         ctx.font = "bold 12px sans-serif";
         ctx.textAlign = "center";
@@ -641,8 +659,8 @@
 
       // Thrust plumes (downward from left & right motor arms)
       const armPx = R * 0.68;
-      const lenL = Math.min(58, (drone.mLeft / QUAD.fmax) * 56);
-      const lenR = Math.min(58, (drone.mRight / QUAD.fmax) * 56);
+      const lenL = Math.min(58, (drone.mLeft / drone.quad.fmax) * 56);
+      const lenR = Math.min(58, (drone.mRight / drone.quad.fmax) * 56);
 
       // Left motor plume
       const gradL = ctx.createLinearGradient(-armPx, 4, -armPx, 4 + lenL);

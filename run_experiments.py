@@ -39,6 +39,14 @@ def fmt(v):
     return "—" if (isinstance(v, float) and np.isnan(v)) else f"{v:.3f}"
 
 
+def cfg_for(name, base_cfg):
+    """依組別回傳對應的模擬設定（若組別有指定 quad 則覆寫機體物理參數）。"""
+    c = copy.deepcopy(base_cfg)
+    if "quad" in C.PID_SETS[name]:
+        c["QUAD"] = C.PID_SETS[name]["quad"]
+    return c
+
+
 def main():
     names = list(C.PID_SETS.keys())
     colors = plt.cm.tab10(np.arange(len(names)))
@@ -51,7 +59,7 @@ def main():
     fig, ax = plt.subplots(figsize=(8, 4.5))
     step_res = {}
     for name, col in zip(names, colors):
-        log = simulate(C.PID_SETS[name], step_cfg, roll_step_deg=STEP_DEG, step_time=STEP_T)
+        log = simulate(C.PID_SETS[name], cfg_for(name, step_cfg), roll_step_deg=STEP_DEG, step_time=STEP_T)
         step_res[name] = step_metrics(log, STEP_T, STEP_DEG)
         ax.plot(log["t"], log["euler"][:, 0], color=col, label=name)
     ax.plot(log["t"], log["roll_sp"], "k--", lw=1, label="設定值")
@@ -68,7 +76,7 @@ def main():
     fig, axs = plt.subplots(2, 2, figsize=(12, 7.5), sharex=True)
     imp_res = {}
     for name, col in zip(names, colors):
-        log = simulate(C.PID_SETS[name], CFG, impact=C.IMPACT)
+        log = simulate(C.PID_SETS[name], cfg_for(name, CFG), impact=C.IMPACT)
         imp_res[name] = impact_metrics(log, ti, C.SIM["z0"])
         axs[0, 0].plot(log["t"], log["tilt"], color=col, label=name)
         axs[0, 1].plot(log["t"], log["omega"][:, 0], color=col, label=name)
@@ -98,7 +106,7 @@ def main():
     for s in SWEEP_STRENGTH:
         imp = dict(t_impact=1.0, delta_omega=direction * s, delta_vel=C.IMPACT["delta_vel"])
         for name in names:
-            m = impact_metrics(simulate(C.PID_SETS[name], sweep_cfg, impact=imp), 1.0, C.SIM["z0"])
+            m = impact_metrics(simulate(C.PID_SETS[name], cfg_for(name, sweep_cfg), impact=imp), 1.0, C.SIM["z0"])
             sweep[name]["rec"].append(m["恢復時間_s"])
             sweep[name]["tilt"].append(m["最大傾角_deg"])
             sweep[name]["crash"].append(m["墜機"])

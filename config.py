@@ -23,6 +23,19 @@ QUAD = {
     "gravity": 9.81,
 }
 
+# 1b. 天穹有刷機實測／估計物理參數（外徑 200±2 mm、起飛重約 100 g、1020 有刷、2S 7.4V 450mAh）
+QUAD_BRUSHED_1020 = {
+    "mass": 0.10,             # 全機重量 [kg]（檢錄規範 100±5 g）
+    "arm_length": 0.059,      # 馬達中心到機體中心距離 [m]（軸距 118 mm ÷ 2）
+    "inertia": np.diag([2.2e-4, 2.2e-4, 4.0e-4]),  # 20 cm 護籠＋100 g 轉動慣量估計 [kg·m²]
+    "motor_max_thrust": 0.60, # 1020 有刷＋2S 單顆最大推力估計 [N]（約 61 gf）
+    "motor_min_thrust": 0.02, # 單顆馬達最小推力 [N]（怠速）
+    "motor_tau": 0.04,        # 有刷馬達一階延遲時間常數 [s]（較無刷慢）
+    "yaw_coeff": 0.008,       # 反扭力係數 [m]
+    "drag_coeff": 0.06,       # 線性空氣阻力係數 [N/(m/s)]
+    "gravity": 9.81,
+}
+
 # 感測器與擾動
 SENSOR = {
     "gyro_noise_std": 0.02,           # 陀螺儀雜訊標準差 [rad/s]
@@ -96,14 +109,15 @@ PID_SETS = {
         "i_limit": 0.25,
         "impact_iterm_freeze": False,
     },
-        "E_我的測試": {
-        "angle_kp": 14.0,
-        "max_rate": np.deg2rad(800),
-        "rate_kp": np.array([0.055, 0.055, 0.035]),
-        "rate_ki": np.array([0.50, 0.50, 0.40]),
-        "rate_kd": np.array([0.00060, 0.00060, 0.0]),
-        "i_limit": 0.12,
-        "impact_iterm_freeze": True,
+    "E_天穹有刷機": {
+        "angle_kp": 6.0,
+        "max_rate": np.deg2rad(500),
+        "rate_kp": np.array([0.008, 0.008, 0.012]),
+        "rate_ki": np.array([0.10, 0.10, 0.12]),
+        "rate_kd": np.array([0.00018, 0.00018, 0.0]),
+        "i_limit": 0.08,
+        "impact_iterm_freeze": False,
+        "quad": QUAD_BRUSHED_1020,
     },
 }
 

@@ -1,0 +1,299 @@
+% !TEX program = xelatex
+\documentclass[aspectratio=43, 10pt]{beamer}
+
+\usetheme{Madrid}
+\setbeamertemplate{navigation symbols}{}
+
+% Packages
+\usepackage{xeCJK}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{amsmath}
+\usepackage{tikz}
+\usepackage{xcolor}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric}
+
+\tikzset{
+  stage/.style={
+    rectangle, rounded corners=3pt, draw=#1!80!black, fill=#1!12,
+    text width=2.85cm, minimum height=0.72cm, align=center, font=\scriptsize\bfseries
+  },
+  arr/.style={->, >=Stealth, thick, draw=gray!70}
+}
+
+% Traditional Chinese fonts: Overleaf XeLaTeX (Noto Sans CJK TC) -> Windows fallback (Microsoft JhengHei) -> FandolHei
+\IfFontExistsTF{Noto Sans CJK TC}{
+  \setCJKmainfont[AutoFakeBold=2.5, AutoFakeSlant=0.2]{Noto Sans CJK TC}
+  \setCJKsansfont[AutoFakeBold=2.5, AutoFakeSlant=0.2]{Noto Sans CJK TC}
+  \setCJKmonofont[AutoFakeBold=2.5, AutoFakeSlant=0.2]{Noto Sans CJK TC}
+}{
+  \IfFontExistsTF{Microsoft JhengHei}{
+    \setCJKmainfont[AutoFakeBold=2.5, AutoFakeSlant=0.2]{Microsoft JhengHei}
+    \setCJKsansfont[AutoFakeBold=2.5, AutoFakeSlant=0.2]{Microsoft JhengHei}
+    \setCJKmonofont[AutoFakeBold=2.5, AutoFakeSlant=0.2]{Microsoft JhengHei}
+  }{
+    \setCJKmainfont[AutoFakeBold=2.5, AutoFakeSlant=0.2]{FandolHei}
+    \setCJKsansfont[AutoFakeBold=2.5, AutoFakeSlant=0.2]{FandolHei}
+    \setCJKmonofont[AutoFakeBold=2.5, AutoFakeSlant=0.2]{FandolHei}
+  }
+}
+
+\graphicspath{{figures/}}
+
+% Global spacing & table tuning for 4:3
+\renewcommand{\arraystretch}{1.08}
+\setlength{\tabcolsep}{4pt}
+\setbeamertemplate{itemize items}[circle]
+\setbeamertemplate{enumerate items}[default]
+
+% Metadata
+\title[無人機足球 PID 與碰撞恢復]{無人機足球機之 PID 調參比較與碰撞恢復控制研究}
+\subtitle{大學部專題進度報告：文獻探討、6-DoF 物理模擬與初步結果}
+\author[陳彥竹 等]{報告組員：陳彥竹、黃士豪、李杰恩、杜宗翰\\ \small 指導老師：李金譚}
+\institute[金門大學電機系]{金門大學電機系}
+\date{2026 年 12 月 15 日}
+
+\begin{document}
+
+% ==============================================================================
+% Slide 1: 封面
+% ==============================================================================
+\begin{frame}
+  \titlepage
+\end{frame}
+
+% ==============================================================================
+% Slide 2: 研究背景與動機
+% ==============================================================================
+\begin{frame}{研究背景與動機}{從「避障」轉向「主動碰撞與快速恢復」的無人機足球挑戰}
+  \begin{block}{傳統無人機 vs 無人機足球（Drone Soccer）}
+    \footnotesize
+    \begin{itemize}
+      \item 傳統無人機強調避障，盡量避免任何實體接觸。
+      \item 無人機足球允許高速碰撞、阻擋與衝撞球門框。
+      \item 外掛 $20\text{ cm}$ 球形護籠後，質量與轉動慣量大幅增加，且護籠肋條會干擾下洗氣流。
+      \item 出廠預設 PID 遇到撞擊容易恢復過慢、產生二次反彈甚至彈飛墜機。
+    \end{itemize}
+  \end{block}
+
+  \vspace{0.2em}
+  \begin{block}{隊伍硬體升級痛點與研究切入點}
+    \footnotesize
+    \begin{itemize}
+      \item 現有 1020 有刷機（TC-200I）推力有限，對抗性不足。
+      \item 計畫升級 $20\text{ cm}$ 無刷球機（4S / 1507 4000KV / H743 飛控 / Betaflight）。
+      \item 問題核心：如何在不改硬體機構下，透過飛控 PID 調參與抗飽和機制縮短撞後恢復時間？
+      \item 在實機到貨前，先建立模擬環境篩選參數與實驗方法。
+    \end{itemize}
+  \end{block}
+
+  \vspace{0.2em}
+  \begin{alertblock}{核心研究問題}
+    \footnotesize
+    不同 PID 增益配置（預設、手動調參、不良調參）與「撞後抗積分飽和（Anti-Windup）」機制，對恢復時間與姿態超調有多大影響？
+  \end{alertblock}
+\end{frame}
+
+% ==============================================================================
+% Slide 3: 專題目標與整體規劃
+% ==============================================================================
+\begin{frame}{專題目標與整體規劃}{分三階段推進：先模擬建立基準，再以實機 Blackbox 數據驗證}
+  \begin{center}
+    \begin{tikzpicture}[node distance=0.35cm]
+      \node[stage=teal] (s1) {階段一：軟體模擬\\（已完成）};
+      \node[stage=blue, right=of s1] (s2) {階段二：實機實驗\\（進行中）};
+      \node[stage=orange, right=of s2] (s3) {階段三：模擬 vs 實機\\對照與專題報告};
+      \draw[arr] (s1) -- (s2);
+      \draw[arr] (s2) -- (s3);
+    \end{tikzpicture}
+  \end{center}
+
+  \vspace{0.3em}
+  \begin{columns}[T, onlytextwidth]
+    \begin{column}{0.32\textwidth}
+      \begin{block}{\scriptsize 階段一：軟體模擬（已完成）}
+        \scriptsize
+        \begin{itemize}
+          \item 建立 $20\text{ cm}$ 無刷球機 6-DoF 動態模型
+          \item 實作仿 Betaflight Angle 模式串級 PID
+          \item 模擬不同強度碰撞，量化比較 5 組參數
+          \item 製作雙機慢動作互動展示動畫（\texttt{demo.html}）
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \begin{block}{\scriptsize 階段二：實機調參與實驗（進行中）}
+        \scriptsize
+        \begin{itemize}
+          \item 採購 BNF 無刷球機、ELRS 遙控與 4S 電池
+          \item 實測重量與轉動慣量，校正模擬參數
+          \item 開啟 H743 高頻 Blackbox（1--2 kHz）
+          \item 實測 Betaflight \texttt{I-term Relax} 對撞擊影響
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \begin{block}{\scriptsize 階段三：對照與報告}
+        \scriptsize
+        \begin{itemize}
+          \item 比對模擬預測與實機共振／雜訊極限
+          \item 分析現實落差（氣動干擾、機架剛性）
+          \item 評估是否修改 Betaflight \texttt{pid.c} 實作凍結
+          \item 整理完整專題論文與實驗統計圖表
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% Slide 4: 文獻探討進展
+% ==============================================================================
+\begin{frame}{文獻探討進展}{結合「PID 控制比較實驗設計」與「撞後姿態恢復控制」兩大領域}
+  \begin{block}{\footnotesize [控制方法比較架構] Bouabdallah et al. (IEEE/RSJ IROS 2004)}
+    \scriptsize
+    \textit{PID vs LQ Control Techniques Applied to an Indoor Micro Quadrotor} \\
+    提供室內小型四旋翼實機比較 PID 與其他控制器的標準實驗範本與評估指標。
+  \end{block}
+
+  \vspace{0.15em}
+  \begin{block}{\footnotesize [碰撞偵測與分階段恢復] Dicker, Chui \& Sharf (IEEE ICRA 2017)}
+    \scriptsize
+    \textit{Quadrotor Collision Characterization and Recovery Control} \\
+    針對具護圈的四旋翼撞牆情境，提出「撞擊偵測 $\rightarrow$ 切換恢復控制」的核心流程。
+  \end{block}
+
+  \vspace{0.15em}
+  \begin{block}{\footnotesize [撞擊瞬間姿態估測補償] Battiston, Sharf \& Nahon (IJRR 2019)}
+    \scriptsize
+    \textit{Attitude Estimation for Collision Recovery of a Quadcopter UAV} \\
+    指出高速撞擊瞬間 IMU 感測失真會導致姿態亂掉，提出強健濾波器估測架構。
+  \end{block}
+
+  \vspace{0.15em}
+  \begin{alertblock}{\footnotesize 文獻延伸切入點}
+    \scriptsize
+    現有研究多針對「未加球籠」或「單純防撞」，我們將焦點放在「碰撞後 PID 積分飽和（I-term Windup）引發的二次反彈」與抑制策略。
+  \end{alertblock}
+\end{frame}
+
+% ==============================================================================
+% Slide 5: 目前已建置：6-DoF 物理模擬環境
+% ==============================================================================
+\begin{frame}{目前已建置：6-DoF 物理模擬環境}{以 Python 撰寫 2 kHz 閉迴路模擬（對應 \texttt{drone\_pid\_sim} 專案）}
+  \begin{block}{\footnotesize 物理模型與真實飛控限制}
+    \scriptsize
+    \begin{itemize}
+      \item \textbf{動力學}：牛頓－歐拉方程＋四元數姿態（無萬向鎖）。
+      \item \textbf{機體規格對照}：無刷組（A--D）為 280 g、4S 單顆最大推力 4 N、延遲 20 ms；\textbf{E 組（天穹有刷機）}採外徑 $200\pm2\text{ mm}$、重 100 g、軸距 118 mm、1020 有刷＋2S（7.4V 450mAh，單顆最大推力估計 0.6 N、延遲 40 ms）。
+      \item \textbf{控制架構}：仿 Betaflight Angle 模式串級 PID（外環角度 P $\rightarrow$ 內環角速度 PID，D-on-Measurement）。
+      \item \textbf{真實限制}：陀螺儀雜訊、90 Hz 低通濾波、2 ms 控制延遲與 Airmode 馬達飽和平移。
+      \item \textbf{改良機制}：偵測角加速度 $> 3000\text{ rad/s}^2$ 時，歸零並凍結 I 項 0.15 s。
+    \end{itemize}
+  \end{block}
+
+  \vspace{0.2em}
+  \begin{block}{\footnotesize 比較實驗組別設計（\texttt{config.py}）}
+    \centering
+    \scriptsize
+    \begin{tabular}{lcccc c}
+      \toprule
+      組別 & 角度 P & 內環 P & 內環 I & 內環 D & 撞後凍結 I \\
+      \midrule
+      \texttt{A\_預設} & 8.0 & 0.020 & 0.28 & 0.00050 & 關閉 \\
+      \texttt{B\_手動調參} & 12.0 & 0.045 & 0.60 & 0.00050 & 關閉 \\
+      \texttt{C\_抗積分飽和} & 12.0 & 0.045 & 0.60 & 0.00050 & 開啟 (0.15 s) \\
+      \texttt{D\_P過低D過高} & 12.0 & 0.020 & 0.28 & 0.00100 & 關閉 \\
+      \textbf{\texttt{E\_天穹有刷機}} & 6.0 & 0.008 & 0.10 & 0.00018 & 關閉 \\
+      \bottomrule
+    \end{tabular}
+  \end{block}
+\end{frame}
+
+% ==============================================================================
+% Slide 6: 模擬結果 ①：Roll 20° 步階響應比較
+% ==============================================================================
+\begin{frame}{模擬結果 ①：Roll $20^\circ$ 步階響應比較}{評估一般飛行操控的追蹤速度、超調量與穩定度}
+  \begin{center}
+    \includegraphics[height=0.35\textheight, keepaspectratio]{1_step_response.png}
+  \end{center}
+
+  \vspace{-0.4em}
+  \begin{center}
+    \scriptsize
+    \begin{tabular}{lrrrr}
+      \toprule
+      組別 & 上升時間 (s) & 超調量 (\%) & 安定時間 (s) & ITAE \\
+      \midrule
+      \texttt{A\_預設} & 0.111 & 1.23 & 0.439 & 0.339 \\
+      \textbf{\texttt{B\_手動調參}} & \textbf{0.092} & \textbf{0.00} & \textbf{0.264} & \textbf{0.143} \\
+      \texttt{C\_抗積分飽和} & 0.191 & 0.00 & 0.284 & 0.172 \\
+      \texttt{D\_P過低D過高} & 0.088 & 30.78 & 0.974 & 1.177 \\
+      \texttt{E\_天穹有刷機} & 0.139 & 0.00 & 0.457 & 0.546 \\
+      \bottomrule
+    \end{tabular}
+  \end{center}
+
+  \vspace{-0.2em}
+  \begin{block}{\footnotesize 結果觀察}
+    \scriptsize
+    \begin{itemize}
+      \item \texttt{D} 組因 P 過低、D 過高，濾波延遲放大高頻誤差，出現 30.8\% 劇烈超調與震盪。
+      \item \texttt{B} 與 \texttt{C} 組無刷調參皆達 0\% 超調且收斂快；\texttt{E\_天穹有刷機}雖無超調，但因有刷推力與響應較慢，安定時間（0.457 s）與 ITAE（0.546）明顯落後。
+    \end{itemize}
+  \end{block}
+\end{frame}
+
+% ==============================================================================
+% Slide 7: 模擬結果 ②：碰撞恢復比較與核心發現
+% ==============================================================================
+\begin{frame}{模擬結果 ②：碰撞恢復比較與核心發現}{單次撞擊（$\Delta\omega = [12, 4, 3]\text{ rad/s} \approx 690^\circ/\text{s}$）與撞擊強度掃描}
+  \begin{columns}[c, onlytextwidth]
+    \begin{column}{0.49\textwidth}
+      \centering
+      \includegraphics[width=\textwidth, height=0.43\textheight, keepaspectratio]{2_impact_response.png}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering
+      \includegraphics[width=\textwidth, height=0.43\textheight, keepaspectratio]{3_impact_sweep.png}
+    \end{column}
+  \end{columns}
+
+  \vspace{0.2em}
+  \begin{alertblock}{\footnotesize 核心發現（可現場開啟 \texttt{demo.html} 慢動作互動展示）}
+    \scriptsize
+    \begin{itemize}
+      \item \textbf{\texttt{B} 組（無抗飽和）}：撞後 I 項飽和至 $-250\text{ mN}\cdot\text{m}$，回正瞬間造成二次反彈與高度暴衝（恢復時間 0.228 s）。
+      \item \textbf{\texttt{C} 組（撞後凍結 I 項 0.15 s）}：完全消除二次反彈，恢復時間縮短至 \textbf{0.163 s（快 28.5\%）}、馬達飽和時間減少 \textbf{46\%}，在 5--35 rad/s 掃描皆最佳。
+      \item \textbf{\texttt{E\_天穹有刷機}}：單次撞擊最大傾角達 \textbf{$139.4^\circ$}、高度損失 \textbf{1.50 m} 且馬達飽和 0.723 s；強度 $\ge 15\text{ rad/s}$ 即無法在時限內回正，驗證升級無刷＋抗飽和之必要性。
+    \end{itemize}
+  \end{alertblock}
+\end{frame}
+
+% ==============================================================================
+% Slide 8: 下一步計畫與待老師確認事項
+% ==============================================================================
+\begin{frame}{下一步計畫與待老師確認事項}{準備進入硬體採購與實機 Blackbox 驗證階段}
+  \begin{block}{\footnotesize 近期執行計畫}
+    \footnotesize
+    \begin{itemize}
+      \item \textbf{器材採購（預估 NT\$ 12,000--22,000）}：20 cm 無刷整機 BNF（H743 飛控＋Blackbox）、ELRS 2.4G 遙控器、4S 電池 6--8 顆與大量備用槳（已有 HOTA D6 Pro 充電器）。
+      \item \textbf{實機參數校正}：實機到位後實測重量與尺寸，回填至 \texttt{config.py} 校正模擬模型。
+      \item \textbf{室內碰撞測試}：於安全防護網內進行固定力道碰撞測試，匯出 Blackbox 高頻數據。
+      \item \textbf{演算法實機驗證}：比較 Betaflight 內建 \texttt{I-term Relax} 開／關對實機撞後恢復的影響。
+    \end{itemize}
+  \end{block}
+
+  \vspace{0.3em}
+  \begin{exampleblock}{\footnotesize 想請教與確認的事項}
+    \footnotesize
+    \begin{itemize}
+      \item \textbf{題目確認}：「無人機足球機之 PID 調參比較與碰撞恢復分析」之專題範圍與實驗設計是否合適？
+      \item \textbf{經費報帳}：無刷球機與實驗耗材是否可由系上專題經費或相關計畫核銷？
+      \item \textbf{安全場地}：校內是否有適合架設圍網或進行室內碰撞測試的空間可借用？
+    \end{itemize}
+  \end{exampleblock}
+\end{frame}
+
+\end{document}
