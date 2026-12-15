@@ -1,0 +1,20 @@
+services:
+  web:
+    image: nginx:alpine
+    container_name: drone_pid_web
+    ports:
+      - "8080:80"
+    volumes:
+      - ./demo.html:/usr/share/nginx/html/demo.html:ro
+      - ./results:/usr/share/nginx/html/results:ro
+      - ./docker/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    restart: unless-stopped
+
+  sim:
+    build: .
+    container_name: drone_pid_sim
+    profiles:
+      - sim
+    volumes:
+      - ./config.py:/app/config.py:ro
+      - ./results:/app/results

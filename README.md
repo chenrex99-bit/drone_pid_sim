@@ -30,3 +30,19 @@ C:\Users\user\AppData\Local\Python\bin\python3.14.exe run_experiments.py
 1. **替換實機物理參數**：等無刷球機到貨後，實際秤重（含電池與球籠）並量測軸距，修改 `config.py` 裡的 `QUAD["mass"]` 與 `QUAD["arm_length"]`。
 2. **新增或調整 PID 組別**：在 `config.py` 的 `PID_SETS` 字典中新增組別，或調整 `rate_kp`、`rate_ki`、`rate_kd`、`i_limit` 與 `impact_iterm_freeze`。
 3. **改變碰撞方向與力道**：調整 `config.py` 的 `IMPACT["delta_omega"]`（角速度突變）與 `IMPACT["delta_vel"]`（線速度突變），或調整 `run_experiments.py` 裡的 `SWEEP_STRENGTH` 清單。
+
+## Docker 與伺服器部署
+
+專案根目錄已附帶 `Dockerfile`、`docker-compose.yml`、`requirements.txt` 與 `docker/nginx.conf`，可在任意安裝 Docker 的 Linux 伺服器一鍵啟動：
+
+```bash
+# 1. 啟動網頁伺服器（Nginx 提供 demo.html 與 results/ 圖表瀏覽）
+docker compose up -d
+
+# 2. 需要重跑模擬實驗並更新 results/ 時（會直接讀取宿主機的 config.py）
+docker compose run --rm --build sim
+```
+
+啟動後即可透過瀏覽器連線：
+- 互動展示頁面：`http://<伺服器IP>:8080/`（或 `/demo.html`）
+- 實驗圖表與數據目錄：`http://<伺服器IP>:8080/results/`

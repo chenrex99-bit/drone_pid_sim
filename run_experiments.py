@@ -21,8 +21,17 @@ import numpy as np
 import config as C
 from simulate import simulate, impact_metrics, step_metrics
 
-# 中文字型（Windows）
-plt.rcParams["font.sans-serif"] = ["Microsoft JhengHei", "Microsoft YaHei", "SimHei", "DejaVu Sans"]
+# 中文字型（Windows 與 Linux / Docker Noto Sans CJK）
+plt.rcParams["font.sans-serif"] = [
+    "Microsoft JhengHei",
+    "Noto Sans CJK TC",
+    "Noto Sans CJK JP",
+    "Noto Sans CJK SC",
+    "WenQuanYi Zen Hei",
+    "Microsoft YaHei",
+    "SimHei",
+    "DejaVu Sans",
+]
 plt.rcParams["axes.unicode_minus"] = False
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "results")
