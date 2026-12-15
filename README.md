@@ -36,7 +36,7 @@ C:\Users\user\AppData\Local\Python\bin\python3.14.exe run_experiments.py
 專案根目錄已附帶 `Dockerfile`、`docker-compose.yml`、`requirements.txt` 與 `docker/nginx.conf`，可在任意安裝 Docker 的 Linux 伺服器一鍵啟動：
 
 ```bash
-# 1. 啟動網頁伺服器（Nginx 提供 demo.html 與 results/ 圖表瀏覽）
+# 1. 啟動網頁伺服器（預設使用 8081 port；若衝突可用 WEB_PORT=8888 docker compose up -d 指定）
 docker compose up -d
 
 # 2. 需要重跑模擬實驗並更新 results/ 時（會直接讀取宿主機的 config.py）
@@ -44,5 +44,5 @@ docker compose run --rm --build sim
 ```
 
 啟動後即可透過瀏覽器連線：
-- 互動展示頁面：`http://<伺服器IP>:8080/`（或 `/demo.html`）
-- 實驗圖表與數據目錄：`http://<伺服器IP>:8080/results/`
+- 互動展示頁面：`http://<伺服器IP>:8081/`（或 `/demo.html`）
+- 實驗圖表與數據目錄：`http://<伺服器IP>:8081/results/`

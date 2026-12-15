@@ -3,7 +3,7 @@ services:
     image: nginx:alpine
     container_name: drone_pid_web
     ports:
-      - "8080:80"
+      - "${WEB_PORT:-8081}:80"
     volumes:
       - ./demo.html:/usr/share/nginx/html/demo.html:ro
       - ./results:/usr/share/nginx/html/results:ro
