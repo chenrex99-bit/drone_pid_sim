@@ -7,12 +7,12 @@
 import { eulerToQuat } from "./physics.mjs";
 
 export const SLOT_DEFS = [
-  { id: "R1", team: "red", role: "striker", subRole: "striker", label: "紅隊攻擊手 (R1)", spawn: [-1.6, 0.0, 1.5], yaw: 0 },
-  { id: "R2", team: "red", role: "defender", subRole: "goalie", label: "紅隊門將 (R2)", spawn: [-2.75, 0.0, 1.8], yaw: 0 },
-  { id: "R3", team: "red", role: "defender", subRole: "interceptor", label: "紅隊攔截手 (R3)", spawn: [-1.1, 1.25, 1.5], yaw: 0 },
-  { id: "B1", team: "blue", role: "striker", subRole: "striker", label: "藍隊攻擊手 (B1)", spawn: [1.6, 0.0, 1.5], yaw: Math.PI },
-  { id: "B2", team: "blue", role: "defender", subRole: "goalie", label: "藍隊門將 (B2)", spawn: [2.75, 0.0, 1.8], yaw: Math.PI },
-  { id: "B3", team: "blue", role: "defender", subRole: "interceptor", label: "藍隊攔截手 (B3)", spawn: [1.1, -1.25, 1.5], yaw: Math.PI },
+  { id: "R1", team: "red", role: "striker", subRole: "striker", label: "紅隊攻擊手 (R1)", spawn: [-1.0, 0.0, 1.5], yaw: 0 },
+  { id: "R2", team: "red", role: "defender", subRole: "goalie", label: "紅隊門將 (R2)", spawn: [-1.65, 0.0, 1.8], yaw: 0 },
+  { id: "R3", team: "red", role: "defender", subRole: "interceptor", label: "紅隊攔截手 (R3)", spawn: [-0.8, 0.75, 1.5], yaw: 0 },
+  { id: "B1", team: "blue", role: "striker", subRole: "striker", label: "藍隊攻擊手 (B1)", spawn: [1.0, 0.0, 1.5], yaw: Math.PI },
+  { id: "B2", team: "blue", role: "defender", subRole: "goalie", label: "藍隊門將 (B2)", spawn: [1.65, 0.0, 1.8], yaw: Math.PI },
+  { id: "B3", team: "blue", role: "defender", subRole: "interceptor", label: "藍隊攔截手 (B3)", spawn: [0.8, -0.75, 1.5], yaw: Math.PI },
 ];
 
 export class F9ABRulesEngine {

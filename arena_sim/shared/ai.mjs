@@ -51,46 +51,47 @@ export class TacticalAI {
 
     const pos = drone.quad.pos;
     const vel = drone.quad.vel;
+    const maxY = Math.max(0.6, arena.width * 0.5 - 0.35);
     let targetPos = [pos[0], pos[1], 1.6];
     let speedFactor = ag.maxTiltScale;
 
     // 若所屬隊伍處於進球後「退回中線」狀態，優先全速撤回己方半場
     if (rules.needsRetreat[drone.team]) {
-      const retreatX = isRed ? -0.9 : 0.9;
+      const retreatX = isRed ? -0.65 : 0.65;
       targetPos = [retreatX, pos[1] * 0.5, 1.55];
       speedFactor = 1.0;
     } else if (drone.role === "striker") {
       // 攻擊手：依距離球門遠近進行閃避切入與貫穿射門
       const distToGoalX = Math.abs(oppGoalX - pos[0]);
-      const sideBias = drone.id === "R1" ? 0.15 : -0.15;
+      const sideBias = drone.id === "R1" ? 0.12 : -0.12;
 
-      if (distToGoalX > 1.2) {
+      if (distToGoalX > 0.9) {
         // 中場突破：閃避最近的敵方攔截手
-        let avoidY = Math.sin(simTime * 1.9 + (isRed ? 0 : 2.1)) * 0.85 + sideBias;
+        let avoidY = Math.sin(simTime * 1.9 + (isRed ? 0 : 2.1)) * 0.55 + sideBias;
         let avoidZ = arena.goalHeight + Math.cos(simTime * 1.3) * 0.25;
         for (const def of enemyDefenders) {
           const dx = def.quad.pos[0] - pos[0];
-          if (dx * attackDir > -0.2 && dx * attackDir < 1.6) {
+          if (dx * attackDir > -0.2 && dx * attackDir < 1.2) {
             const dy = pos[1] - def.quad.pos[1];
             const distYZ = Math.hypot(dy, pos[2] - def.quad.pos[2]);
-            if (distYZ < 0.85) {
-              avoidY += (dy >= 0 ? 1 : -1) * 0.95;
+            if (distYZ < 0.75) {
+              avoidY += (dy >= 0 ? 1 : -1) * 0.65;
             }
           }
         }
-        targetPos = [oppGoalX - attackDir * 0.45, clamp(avoidY, -1.9, 1.9), clamp(avoidZ, 0.9, 2.5)];
+        targetPos = [oppGoalX - attackDir * 0.4, clamp(avoidY, -maxY, maxY), clamp(avoidZ, 0.9, 2.5)];
       } else if (Math.abs(pos[1]) > 0.24 || Math.abs(pos[2] - arena.goalHeight) > 0.22) {
         // 先對準球門內圈入口
-        targetPos = [oppGoalX - attackDir * 0.55, 0.0, arena.goalHeight];
+        targetPos = [oppGoalX - attackDir * 0.45, 0.0, arena.goalHeight];
         speedFactor = 0.82;
       } else {
         // 已對準圓框：直線衝刺過框
-        targetPos = [oppGoalX + attackDir * 0.55, 0.0, arena.goalHeight];
+        targetPos = [oppGoalX + attackDir * 0.5, 0.0, arena.goalHeight];
         speedFactor = 1.0;
       }
     } else if (drone.subRole === "goalie") {
-      // 門將：守在己方球門前 0.35m 位置，追蹤敵方攻擊手 (y, z) 封阻射門路線
-      const guardX = ownGoalX + attackDir * 0.38;
+      // 門將：守在己方球門前 0.32m 位置，追蹤敵方攻擊手 (y, z) 封阻射門路線
+      const guardX = ownGoalX + attackDir * 0.32;
       let guardY = 0.0;
       let guardZ = arena.goalHeight;
       if (enemyStriker) {
@@ -110,20 +111,20 @@ export class TacticalAI {
         const predY = ep[1] + ev[1] * leadT;
         const predZ = ep[2] + ev[2] * leadT;
 
-        const ownHalfCheck = isRed ? predX < 1.3 : predX > -1.3;
+        const ownHalfCheck = isRed ? predX < 0.8 : predX > -0.8;
         if (ownHalfCheck) {
           targetPos = [
-            clamp(predX, ownGoalX + attackDir * 0.45, attackDir * 1.4),
-            clamp(predY, -2.0, 2.0),
+            clamp(predX, ownGoalX + attackDir * 0.35, attackDir * 0.9),
+            clamp(predY, -maxY, maxY),
             clamp(predZ, 0.65, 2.5),
           ];
           speedFactor = ag.ramGain;
         } else {
-          targetPos = [attackDir * -0.45, clamp(predY * 0.6, -1.4, 1.4), arena.goalHeight];
+          targetPos = [attackDir * -0.35, clamp(predY * 0.6, -maxY * 0.8, maxY * 0.8), arena.goalHeight];
           speedFactor = 0.72;
         }
       } else {
-        targetPos = [attackDir * -0.6, 0.0, 1.55];
+        targetPos = [attackDir * -0.45, 0.0, 1.55];
       }
     }
 

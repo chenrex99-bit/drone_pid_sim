@@ -39,10 +39,10 @@
     "kd": 4.0
   },
   "ARENA": {
-    "length": 10.0,
-    "width": 5.0,
+    "length": 6.0,
+    "width": 3.0,
     "height": 3.0,
-    "goalXOffset": 3.2,
+    "goalXOffset": 2.0,
     "goalHeight": 1.85,
     "goalRadius": 0.3,
     "goalTubeRadius": 0.035,

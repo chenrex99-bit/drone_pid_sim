@@ -39,8 +39,8 @@ export class ArenaRenderer {
     const h = containerEl.clientHeight || 560;
     this.camera = new THREE.PerspectiveCamera(52, w / h, 0.1, 60);
     // 預設：站在己方端線球網正後方看穿整個球場與對方球門
-    this.camera.position.set(-6.6, 1.95, 0);
-    this.camera.lookAt(1.2, 1.55, 0);
+    this.camera.position.set(-4.4, 1.85, 0);
+    this.camera.lookAt(0.8, 1.55, 0);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -56,7 +56,7 @@ export class ArenaRenderer {
     this.orbit.maxDistance = 24;
     this.orbit.maxPolarAngle = Math.PI * 0.495;
     this.orbit.enabled = true;
-    this.orbit.target.set(1.2, 1.55, 0);
+    this.orbit.target.set(0.8, 1.55, 0);
     this.orbit.update();
 
     this._needsPresetSnap = true;
@@ -105,8 +105,8 @@ export class ArenaRenderer {
     floor.receiveShadow = true;
     this.scene.add(floor);
 
-    // 地板格線與紅藍半場邊線
-    const grid = new THREE.GridHelper(L, 20, 0x263454, 0x172136);
+    // 地板格線與紅藍半場邊線 (0.5m 方格)
+    const grid = new THREE.GridHelper(L, 12, 0x263454, 0x172136);
     grid.scale.set(1, 1, W / L);
     grid.position.y = 0.004;
     this.scene.add(grid);
@@ -132,7 +132,7 @@ export class ArenaRenderer {
       transparent: true,
       opacity: 0.14,
     });
-    const netMesh = new THREE.Mesh(new THREE.BoxGeometry(L, H, W, 20, 6, 10), netMat);
+    const netMesh = new THREE.Mesh(new THREE.BoxGeometry(L, H, W, 12, 6, 6), netMat);
     netMesh.position.set(0, H * 0.5, 0);
     this.scene.add(netMesh);
 
@@ -342,10 +342,10 @@ export class ArenaRenderer {
   _applyCameraPreset(mode, targetState) {
     const isBluePilot = targetState && targetState.team === "blue";
     if (mode === "endline") {
-      this.camera.position.set(isBluePilot ? 6.6 : -6.6, 1.95, 0);
-      this.orbit.target.set(isBluePilot ? -1.2 : 1.2, 1.55, 0);
+      this.camera.position.set(isBluePilot ? 4.4 : -4.4, 1.85, 0);
+      this.orbit.target.set(isBluePilot ? -0.8 : 0.8, 1.55, 0);
     } else if (mode === "los") {
-      this.camera.position.set(isBluePilot ? 2.5 : -2.5, 1.85, 4.4);
+      this.camera.position.set(isBluePilot ? 1.5 : -1.5, 1.8, 3.1);
       this.orbit.target.set(0, 1.4, 0);
     } else if (mode === "chase" && targetState) {
       const pThree = enuToThreePos(targetState.pos);
@@ -356,7 +356,7 @@ export class ArenaRenderer {
       this.orbit.target.copy(pThree);
       this._prevChasePos = pThree.clone();
     } else {
-      this.camera.position.set(0, 6.2, 7.6);
+      this.camera.position.set(0, 4.6, 5.4);
       this.orbit.target.set(0, 1.2, 0);
     }
     this.orbit.update();
