@@ -471,6 +471,7 @@ $("btnOrientAssist").addEventListener("click", toggleOrientAssist);
 window.addEventListener("keydown", (e) => {
   if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)) return;
   if (e.code === "KeyC") cycleCamera();
+  if (e.code === "KeyV") renderer.resetCurrentCamera();
   if (e.code === "KeyM") toggleFlightMode();
   if (e.code === "KeyH") toggleOrientAssist();
   if (e.code === "KeyR" && activeTab !== "multiplayer" && localEngine) {

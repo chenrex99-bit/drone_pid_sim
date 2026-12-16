@@ -50,8 +50,18 @@ export class ArenaRenderer {
 
     this.orbit = new OrbitControls(this.camera, this.renderer.domElement);
     this.orbit.enableDamping = true;
-    this.orbit.enabled = false;
-    this.orbit.target.set(0, 1.4, 0);
+    this.orbit.dampingFactor = 0.08;
+    this.orbit.enablePan = true;
+    this.orbit.minDistance = 0.6;
+    this.orbit.maxDistance = 24;
+    this.orbit.maxPolarAngle = Math.PI * 0.495;
+    this.orbit.enabled = true;
+    this.orbit.target.set(1.2, 1.55, 0);
+    this.orbit.update();
+
+    this._needsPresetSnap = true;
+    this._lastTargetTeam = "red";
+    this._prevChasePos = null;
 
     this.droneMeshes = new Map();
     this.shockwaves = [];
@@ -319,7 +329,37 @@ export class ArenaRenderer {
 
   setCameraMode(mode) {
     this.cameraMode = mode;
-    this.orbit.enabled = mode === "orbit";
+    this.orbit.enabled = true;
+    this._needsPresetSnap = true;
+    this._prevChasePos = null;
+  }
+
+  resetCurrentCamera() {
+    this._needsPresetSnap = true;
+    this._prevChasePos = null;
+  }
+
+  _applyCameraPreset(mode, targetState) {
+    const isBluePilot = targetState && targetState.team === "blue";
+    if (mode === "endline") {
+      this.camera.position.set(isBluePilot ? 6.6 : -6.6, 1.95, 0);
+      this.orbit.target.set(isBluePilot ? -1.2 : 1.2, 1.55, 0);
+    } else if (mode === "los") {
+      this.camera.position.set(isBluePilot ? 2.5 : -2.5, 1.85, 4.4);
+      this.orbit.target.set(0, 1.4, 0);
+    } else if (mode === "chase" && targetState) {
+      const pThree = enuToThreePos(targetState.pos);
+      const fwdEnu = [targetState.R[0][0], targetState.R[1][0], targetState.R[2][0]];
+      const fwdThree = new THREE.Vector3(fwdEnu[0], 0, -fwdEnu[1]).normalize();
+      if (fwdThree.lengthSq() < 0.01) fwdThree.set(isBluePilot ? -1 : 1, 0, 0);
+      this.camera.position.copy(pThree).addScaledVector(fwdThree, -1.25).add(new THREE.Vector3(0, 0.48, 0));
+      this.orbit.target.copy(pThree);
+      this._prevChasePos = pThree.clone();
+    } else {
+      this.camera.position.set(0, 6.2, 7.6);
+      this.orbit.target.set(0, 1.2, 0);
+    }
+    this.orbit.update();
   }
 
   setOrientationAssist(enabled) {
@@ -327,7 +367,12 @@ export class ArenaRenderer {
   }
 
   setTargetDrone(id) {
-    this.targetDroneId = id || "SPEC";
+    const next = id || "SPEC";
+    if (next !== this.targetDroneId) {
+      this.targetDroneId = next;
+      this._needsPresetSnap = true;
+      this._prevChasePos = null;
+    }
   }
 
   spawnShockwave(posEnu, color = 0xfef08a) {
@@ -415,37 +460,22 @@ export class ArenaRenderer {
       }
     }
 
-    // 更新四種鏡頭
-    if (this.cameraMode === "endline") {
-      // 球網正後方比賽視角（站在己方底線網外，正視前方球門與全場）
-      const focusPos = targetState ? enuToThreePos(targetState.pos) : new THREE.Vector3(0, 1.5, 0);
-      const isBluePilot = targetState && targetState.team === "blue";
-      const standX = isBluePilot ? 6.6 : -6.6;
-      const desiredCam = new THREE.Vector3(standX, 1.95, focusPos.z * 0.18);
-      this.camera.position.lerp(desiredCam, 0.1);
-      const lookX = isBluePilot ? -1.2 : 1.2;
-      const lookY = Math.max(1.15, Math.min(2.15, 1.55 + (focusPos.y - 1.5) * 0.25));
-      this.camera.lookAt(lookX, lookY, focusPos.z * 0.35);
-    } else if (this.cameraMode === "los") {
-      // 場邊 LOS 飛手站位（站在紅隊/藍隊場邊外側護網，柔和追蹤視野焦點）
-      const focusPos = targetState ? enuToThreePos(targetState.pos) : new THREE.Vector3(0, 1.5, 0);
-      const isBluePilot = targetState && targetState.team === "blue";
-      const standX = isBluePilot ? 2.5 : -2.5;
-      const desiredCam = new THREE.Vector3(standX, 1.85, 4.4);
-      this.camera.position.lerp(desiredCam, 0.08);
-      const lookPt = new THREE.Vector3(focusPos.x * 0.6, Math.max(0.8, focusPos.y * 0.8), focusPos.z * 0.5);
-      this.camera.lookAt(lookPt);
+    // 鏡頭定位（切換預設或換隊時歸位一次，之後完全交給滑鼠自由旋轉／平移／縮放）
+    const curTeam = targetState ? targetState.team : "red";
+    if (this._needsPresetSnap || curTeam !== this._lastTargetTeam) {
+      this._lastTargetTeam = curTeam;
+      this._needsPresetSnap = false;
+      this._applyCameraPreset(this.cameraMode, targetState);
     } else if (this.cameraMode === "chase" && targetState) {
       const pThree = enuToThreePos(targetState.pos);
-      const fwdEnu = [targetState.R[0][0], targetState.R[1][0], targetState.R[2][0]];
-      const fwdThree = new THREE.Vector3(fwdEnu[0], 0, -fwdEnu[1]).normalize();
-      if (fwdThree.lengthSq() < 0.01) fwdThree.set(1, 0, 0);
-      const desiredCam = pThree.clone().addScaledVector(fwdThree, -1.25).add(new THREE.Vector3(0, 0.48, 0));
-      this.camera.position.lerp(desiredCam, 0.14);
-      this.camera.lookAt(pThree.clone().addScaledVector(fwdThree, 1.1));
-    } else {
-      this.orbit.update();
+      if (this._prevChasePos) {
+        const delta = pThree.clone().sub(this._prevChasePos);
+        this.camera.position.add(delta);
+        this.orbit.target.add(delta);
+      }
+      this._prevChasePos = pThree.clone();
     }
+    this.orbit.update();
 
     this.renderer.render(this.scene, this.camera);
   }
