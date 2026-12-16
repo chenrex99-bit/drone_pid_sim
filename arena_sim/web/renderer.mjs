@@ -29,6 +29,7 @@ export class ArenaRenderer {
     this.arena = arenaConfig;
     this.cameraMode = "los"; // 'los' | 'chase' | 'orbit'
     this.targetDroneId = "R1";
+    this.orientationAssist = true;
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x060b16);
@@ -56,9 +57,11 @@ export class ArenaRenderer {
     this.retreatLineMat = null;
     this.redGoalRing = null;
     this.blueGoalRing = null;
+    this.floorGuide = null;
 
     this._buildLights();
     this._buildArena();
+    this._buildFloorGuide();
     this._onResize = () => this.resize();
     window.addEventListener("resize", this._onResize);
   }
@@ -154,6 +157,43 @@ export class ArenaRenderer {
     this.blueGoalRing = makeGoal(+goalXOffset, 0x3b82f6);
   }
 
+  _buildFloorGuide() {
+    const group = new THREE.Group();
+    const ringGeo = new THREE.RingGeometry(0.11, 0.145, 28);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0x22ff88,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.72,
+    });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    group.add(ring);
+
+    // 地板投影朝向箭頭（+X 方向）
+    const arrowShape = new THREE.Shape();
+    arrowShape.moveTo(0.32, 0);
+    arrowShape.lineTo(0.16, 0.07);
+    arrowShape.lineTo(0.19, 0);
+    arrowShape.lineTo(0.16, -0.07);
+    arrowShape.closePath();
+    const arrowGeo = new THREE.ShapeGeometry(arrowShape);
+    const arrowMat = new THREE.MeshBasicMaterial({
+      color: 0x22ff88,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.88,
+    });
+    const arrow = new THREE.Mesh(arrowGeo, arrowMat);
+    arrow.rotation.x = -Math.PI / 2;
+    group.add(arrow);
+
+    group.position.set(0, 0.015, 0);
+    group.visible = false;
+    this.scene.add(group);
+    this.floorGuide = group;
+  }
+
   _createDroneMesh(droneState) {
     const group = new THREE.Group();
     const isRed = droneState.team === "red";
@@ -171,12 +211,45 @@ export class ArenaRenderer {
     const cage = new THREE.LineSegments(cageEdges, cageMat);
     group.add(cage);
 
-    // 紅/藍 LED 發光環（模擬比賽辨識燈）
-    const ledGeo = new THREE.TorusGeometry(0.088, 0.007, 8, 24);
-    const ledMat = new THREE.MeshBasicMaterial({ color: teamColor });
-    const ledRing = new THREE.Mesh(ledGeo, ledMat);
-    ledRing.rotation.x = Math.PI / 2;
-    group.add(ledRing);
+    // 非對稱機頭／機尾 LED 辨識燈環（實機尾燈設計）
+    const equator = new THREE.Group();
+    equator.rotation.x = Math.PI / 2;
+    group.add(equator);
+
+    const makeArc = (span, startAngle, colorHex, tubeR = 0.008) => {
+      const geo = new THREE.TorusGeometry(0.09, tubeR, 8, 16, span);
+      const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.rotation.z = startAngle;
+      equator.add(mesh);
+      return mat;
+    };
+
+    const sideSpan = Math.PI * 0.42;
+    const ledMat = makeArc(sideSpan, Math.PI * 0.5 - sideSpan / 2, teamColor, 0.007);
+    makeArc(sideSpan, -Math.PI * 0.5 - sideSpan / 2, teamColor, 0.007);
+
+    // 機頭 (+X)：高亮度螢光綠前弧燈
+    const noseSpan = Math.PI * 0.46;
+    makeArc(noseSpan, -noseSpan / 2, 0x22ff88, 0.0095);
+
+    // 機尾 (-X)：高亮度粉紫尾燈弧＋實體橫向尾燈棒（模擬實機尾燈）
+    const tailSpan = Math.PI * 0.54;
+    makeArc(tailSpan, Math.PI - tailSpan / 2, 0xff2d95, 0.01);
+    const tailBar = new THREE.Mesh(
+      new THREE.BoxGeometry(0.016, 0.022, 0.096),
+      new THREE.MeshBasicMaterial({ color: 0xff2d95 })
+    );
+    tailBar.position.set(-0.088, 0.0, 0.0);
+    group.add(tailBar);
+
+    const tailPodGeo = new THREE.SphereGeometry(0.013, 8, 8);
+    const tailPodMat = new THREE.MeshBasicMaterial({ color: 0xffb020 });
+    for (const pz of [-0.044, 0.044]) {
+      const pod = new THREE.Mesh(tailPodGeo, tailPodMat);
+      pod.position.set(-0.084, 0.0, pz);
+      group.add(pod);
+    }
 
     // 攻擊手專屬高亮度金黃識別頂環
     if (droneState.role === "striker") {
@@ -188,17 +261,36 @@ export class ArenaRenderer {
       group.add(crown);
     }
 
-    // 中心機架與機頭方向箭頭 (+X Three.js = 機頭前進方向)
+    // 中心機架與強化機頭方向箭頭 (+X Three.js = 機頭前進方向)
     const hubMat = new THREE.MeshStandardMaterial({ color: isBrushed ? 0xf59e0b : 0xe2e8f0, roughness: 0.4 });
     const hub = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 0.05), hubMat);
     group.add(hub);
 
-    const noseGeo = new THREE.ConeGeometry(0.018, 0.045, 8);
-    const noseMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+    const noseGeo = new THREE.ConeGeometry(0.022, 0.055, 8);
+    const noseMat = new THREE.MeshBasicMaterial({ color: 0x22ff88 });
     const nose = new THREE.Mesh(noseGeo, noseMat);
     nose.rotation.z = -Math.PI / 2;
-    nose.position.set(0.048, 0.01, 0);
+    nose.position.set(0.062, 0.01, 0);
     group.add(nose);
+
+    // 玩家操控機專用：機身前方空中方向輔助指針
+    const headingArrow = new THREE.Group();
+    const shaft = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.006, 0.006, 0.19, 8),
+      new THREE.MeshBasicMaterial({ color: 0x22ff88, transparent: true, opacity: 0.85 })
+    );
+    shaft.rotation.z = -Math.PI / 2;
+    shaft.position.set(0.205, 0, 0);
+    headingArrow.add(shaft);
+    const tip = new THREE.Mesh(
+      new THREE.ConeGeometry(0.02, 0.055, 10),
+      new THREE.MeshBasicMaterial({ color: 0x22ff88, transparent: true, opacity: 0.92 })
+    );
+    tip.rotation.z = -Math.PI / 2;
+    tip.position.set(0.32, 0, 0);
+    headingArrow.add(tip);
+    headingArrow.visible = false;
+    group.add(headingArrow);
 
     // 4 顆旋轉槳盤
     const arm = isBrushed ? 0.042 : 0.05;
@@ -221,7 +313,7 @@ export class ArenaRenderer {
 
     group.castShadow = true;
     this.scene.add(group);
-    return { group, props, fxMat, cageMat, ledMat };
+    return { group, props, fxMat, cageMat, ledMat, headingArrow };
   }
 
   setCameraMode(mode) {
@@ -229,8 +321,12 @@ export class ArenaRenderer {
     this.orbit.enabled = mode === "orbit";
   }
 
+  setOrientationAssist(enabled) {
+    this.orientationAssist = Boolean(enabled);
+  }
+
   setTargetDrone(id) {
-    if (id && id !== "SPEC") this.targetDroneId = id;
+    this.targetDroneId = id || "SPEC";
   }
 
   spawnShockwave(posEnu, color = 0xfef08a) {
@@ -280,6 +376,19 @@ export class ArenaRenderer {
       }
 
       if (d.id === this.targetDroneId) targetState = d;
+      if (entry.headingArrow) {
+        entry.headingArrow.visible = this.orientationAssist && d.id === this.targetDroneId && d.enabled;
+      }
+    }
+
+    if (this.floorGuide) {
+      if (this.orientationAssist && targetState && targetState.enabled) {
+        this.floorGuide.visible = true;
+        this.floorGuide.position.set(targetState.pos[0], 0.015, -targetState.pos[1]);
+        this.floorGuide.rotation.y = Math.atan2(targetState.R[1][0], targetState.R[0][0]);
+      } else {
+        this.floorGuide.visible = false;
+      }
     }
 
     // 碰撞震波粒子

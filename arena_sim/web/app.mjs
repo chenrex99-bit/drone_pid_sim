@@ -451,13 +451,23 @@ function toggleFlightMode() {
   $("btnFlightMode").textContent = m === "angle" ? "模式：Angle 自穩 (M)" : "模式：Acro 手動 (M)";
 }
 
+let orientAssistOn = true;
+function toggleOrientAssist() {
+  orientAssistOn = !orientAssistOn;
+  renderer.setOrientationAssist(orientAssistOn);
+  $("btnOrientAssist").textContent = orientAssistOn ? "🧭 方向輔助：開 (H)" : "🧭 方向輔助：關 (H)";
+  $("btnOrientAssist").classList.toggle("active", orientAssistOn);
+}
+
 $("btnCamera").addEventListener("click", cycleCamera);
 $("btnFlightMode").addEventListener("click", toggleFlightMode);
+$("btnOrientAssist").addEventListener("click", toggleOrientAssist);
 
 window.addEventListener("keydown", (e) => {
   if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)) return;
   if (e.code === "KeyC") cycleCamera();
   if (e.code === "KeyM") toggleFlightMode();
+  if (e.code === "KeyH") toggleOrientAssist();
   if (e.code === "KeyR" && activeTab !== "multiplayer" && localEngine) {
     const target = $("selPlayerSlot").value;
     if (target !== "SPEC") localEngine.resetDrone(target);
