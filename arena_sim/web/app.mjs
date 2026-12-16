@@ -435,8 +435,13 @@ $("btnMpLeave").addEventListener("click", () => {
 });
 
 // ---------------- 視角、飛控模式與遙控器校準 ----------------
-const CAM_ORDER = ["los", "chase", "orbit"];
-const CAM_NAMES = { los: "場邊 LOS (C)", chase: "後方追尾 (C)", orbit: "全場觀戰 (C)" };
+const CAM_ORDER = ["endline", "los", "chase", "orbit"];
+const CAM_NAMES = {
+  endline: "球網正後方 (C)",
+  los: "場邊側面 LOS (C)",
+  chase: "後方追尾 (C)",
+  orbit: "全場觀戰 (C)",
+};
 let camIdx = 0;
 
 function cycleCamera() {

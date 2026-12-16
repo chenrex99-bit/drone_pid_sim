@@ -27,7 +27,7 @@ export class ArenaRenderer {
   constructor(containerEl, arenaConfig) {
     this.container = containerEl;
     this.arena = arenaConfig;
-    this.cameraMode = "los"; // 'los' | 'chase' | 'orbit'
+    this.cameraMode = "endline"; // 'endline' | 'los' | 'chase' | 'orbit'
     this.targetDroneId = "R1";
     this.orientationAssist = true;
 
@@ -38,8 +38,9 @@ export class ArenaRenderer {
     const w = containerEl.clientWidth || 800;
     const h = containerEl.clientHeight || 560;
     this.camera = new THREE.PerspectiveCamera(52, w / h, 0.1, 60);
-    // 預設：站在紅隊場邊護網外的飛手 LOS 視角
-    this.camera.position.set(-2.4, 1.85, 4.4);
+    // 預設：站在己方端線球網正後方看穿整個球場與對方球門
+    this.camera.position.set(-6.6, 1.95, 0);
+    this.camera.lookAt(1.2, 1.55, 0);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -414,8 +415,18 @@ export class ArenaRenderer {
       }
     }
 
-    // 更新三種鏡頭
-    if (this.cameraMode === "los") {
+    // 更新四種鏡頭
+    if (this.cameraMode === "endline") {
+      // 球網正後方比賽視角（站在己方底線網外，正視前方球門與全場）
+      const focusPos = targetState ? enuToThreePos(targetState.pos) : new THREE.Vector3(0, 1.5, 0);
+      const isBluePilot = targetState && targetState.team === "blue";
+      const standX = isBluePilot ? 6.6 : -6.6;
+      const desiredCam = new THREE.Vector3(standX, 1.95, focusPos.z * 0.18);
+      this.camera.position.lerp(desiredCam, 0.1);
+      const lookX = isBluePilot ? -1.2 : 1.2;
+      const lookY = Math.max(1.15, Math.min(2.15, 1.55 + (focusPos.y - 1.5) * 0.25));
+      this.camera.lookAt(lookX, lookY, focusPos.z * 0.35);
+    } else if (this.cameraMode === "los") {
       // 場邊 LOS 飛手站位（站在紅隊/藍隊場邊外側護網，柔和追蹤視野焦點）
       const focusPos = targetState ? enuToThreePos(targetState.pos) : new THREE.Vector3(0, 1.5, 0);
       const isBluePilot = targetState && targetState.team === "blue";
