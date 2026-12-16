@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>無人機足球機 PID 調參比較與碰撞恢復控制研究</title>
+  <style>
+    :root {
+      --bg: #080d1a;
+      --card: #11192d;
+      --card-hover: #18233d;
+      --border: #263454;
+      --fg: #f1f5f9;
+      --muted: #94a3b8;
+      --blue: #3b82f6;
+      --green: #10b981;
+      --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: system-ui, -apple-system, "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+      line-height: 1.55;
+      padding: 28px 16px 48px;
+    }
+    .wrap {
+      max-width: 1020px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    header {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px 24px;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(59, 130, 246, 0.16);
+      color: #93c5fd;
+      border: 1px solid rgba(59, 130, 246, 0.35);
+      margin-bottom: 8px;
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 22px;
+      line-height: 1.3;
+    }
+    .meta {
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+      transition: background 0.15s ease, transform 0.15s ease;
+    }
+    .card:hover {
+      background: var(--card-hover);
+      transform: translateY(-2px);
+    }
+    .card h2 {
+      margin: 0 0 6px;
+      font-size: 17px;
+    }
+    .card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 10px 14px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 700;
+      text-decoration: none;
+      color: #fff;
+      background: var(--blue);
+    }
+    .btn.secondary {
+      background: #1e293b;
+      border: 1px solid var(--border);
+      color: var(--fg);
+    }
+    .btn.green {
+      background: var(--green);
+      color: #042f2e;
+    }
+    .results-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+    }
+    .results-box h2 {
+      margin: 0 0 12px;
+      font-size: 16px;
+    }
+    .figs {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 12px;
+    }
+    .fig-card {
+      background: #0b1120;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      text-decoration: none;
+      color: var(--fg);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 12px;
+    }
+    .fig-card img {
+      width: 100%;
+      height: 150px;
+      object-fit: contain;
+      background: #fff;
+      border-radius: 6px;
+    }
+    .note {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="badge">金門大學電機系 · 大學部專題展示平台</div>
+      <h1>無人機足球機之 PID 調參比較與碰撞恢復控制研究</h1>
+      <div class="meta">
+        組員：陳彥竹、黃士豪、李杰恩、杜宗翰 ｜ 指導老師：李金譚
+      </div>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <div>
+          <h2>🏟️ 3D FAI F9A-B 3v3 比賽模擬器</h2>
+          <p>
+            10m×5m×3m 標準籠場與 60cm 懸吊球門，支援 6-DoF 剛體球籠碰撞、球網正後方比賽視角、滑鼠旋轉縮放、PS5 / ELRS USB 遙控器、標準化 PID 比賽壓測（Benchmark）與 Blackbox 匯出。
+          </p>
+        </div>
+        <a class="btn" href="./arena_sim/web/">進入 3D 模擬器 →</a>
+      </div>
+
+      <div class="card">
+        <div>
+          <h2>💥 2D 雙機慢動作碰撞互動展示</h2>
+          <p>
+            同場即時對照「天穹有刷機 (100g / 1020 有刷)」與「無刷＋抗積分飽和 (C 組)」在 0.4× 慢動作撞擊下的傾角、I 項積分飽和與二次反彈差異，適合簡報現場快速演示。
+          </p>
+        </div>
+        <a class="btn green" href="./demo.html">開啟 2D 慢動作展示 →</a>
+      </div>
+    </div>
+
+    <section class="results-box">
+      <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px;">
+        <h2 style="margin:0;">📊 Python 6-DoF 模擬實驗圖表與數據（A–E 組）</h2>
+        <a class="btn secondary" href="./results/metrics.csv" download>⬇ 下載 metrics.csv</a>
+      </div>
+      <div class="figs">
+        <a class="fig-card" href="./results/1_step_response.png" target="_blank" rel="noopener">
+          <img src="./results/1_step_response.png" alt="Roll 20° 步階響應比較" />
+          <span>1. Roll 20° 步階響應比較</span>
+        </a>
+        <a class="fig-card" href="./results/2_impact_response.png" target="_blank" rel="noopener">
+          <img src="./results/2_impact_response.png" alt="單次碰撞恢復波形" />
+          <span>2. 單次碰撞恢復波形（Δω = [12, 4, 3] rad/s）</span>
+        </a>
+        <a class="fig-card" href="./results/3_impact_sweep.png" target="_blank" rel="noopener">
+          <img src="./results/3_impact_sweep.png" alt="撞擊強度掃描" />
+          <span>3. 撞擊強度掃描（5–35 rad/s）</span>
+        </a>
+      </div>
+      <div class="note">
+        註：GitHub Pages 提供完整 3D 單機／人機 3v3 與標準化 PID 壓測功能；若需使用跨裝置「多人連線大廳 (WebSocket)」，請連線至實驗室伺服器端。
+      </div>
+    </section>
+  </div>
+</body>
+</html>
