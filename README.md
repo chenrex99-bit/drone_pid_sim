@@ -44,5 +44,12 @@ docker compose run --rm --build sim
 ```
 
 啟動後即可透過瀏覽器連線：
-- 互動展示頁面：`http://<伺服器IP>:8081/`（或 `/demo.html`）
+- 互動展示頁面（舊版 2D 雙機）：`http://<伺服器IP>:8081/`（或 `/demo.html`）
+- 3D FAI F9A-B 3v3 比賽模擬器：`http://<伺服器IP>:8081/arena/`
 - 實驗圖表與數據目錄：`http://<伺服器IP>:8081/results/`
+
+### 本機單人試飛（Windows 免 Docker / 免 Node.js）
+```powershell
+python -m http.server 8000
+```
+接著用瀏覽器開啟 `http://localhost:8000/arena_sim/web/` 即可體驗單人練習與標準化 AI 壓測。

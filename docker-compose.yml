@@ -8,6 +8,13 @@ services:
       - ./demo.html:/usr/share/nginx/html/demo.html:ro
       - ./results:/usr/share/nginx/html/results:ro
       - ./docker/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - arena
+    restart: unless-stopped
+
+  arena:
+    build: ./arena_sim
+    container_name: drone_pid_arena
     restart: unless-stopped
 
   sim:
