@@ -1,5 +1,5 @@
 /**
- * presets.mjs — 與 config.py / presets.json 同步的物理與 PID 參數設定
+ * presets.mjs — 與 config.py / presets.json 同步的物理、場地、機種、主題與 PID 參數設定
  * 跨瀏覽器與 Node.js ES Module 零相依匯出。
  */
 
@@ -15,6 +15,7 @@ export const QUAD = {
   yaw_coeff: 0.012,
   drag_coeff: 0.08,
   gravity: 9.81,
+  ballRadius: 0.1,
 };
 
 export const QUAD_BRUSHED_1020 = {
@@ -27,12 +28,92 @@ export const QUAD_BRUSHED_1020 = {
   yaw_coeff: 0.008,
   drag_coeff: 0.06,
   gravity: 9.81,
+  ballRadius: 0.1,
+};
+
+export const QUAD_HEAVY_C40 = {
+  mass: 1.15,
+  arm_length: 0.135,
+  inertia: [0.0085, 0.0085, 0.0155],
+  motor_max_thrust: 12.5,
+  motor_min_thrust: 0.15,
+  motor_tau: 0.025,
+  yaw_coeff: 0.018,
+  drag_coeff: 0.16,
+  gravity: 9.81,
+  ballRadius: 0.2,
 };
 
 export const QUAD_CATALOG = {
   QUAD,
   QUAD_BRUSHED_1020,
+  QUAD_HEAVY_C40,
 };
+
+export const DRONE_CATALOG = {
+  brushed_1020: {
+    id: "brushed_1020",
+    name: "天穹 2S 有刷入門機",
+    subtitle: "100g / 118mm 軸距 / 1020 有刷 / 2S 7.4V",
+    quadKey: "QUAD_BRUSHED_1020",
+    ballRadius: 0.1,
+    diameterCm: 20,
+    weightGrams: 100,
+    battery: "2S 7.4V 450mAh",
+    defaultPidPreset: "E_天穹有刷機",
+    stats: {
+      twr: 52,
+      agility: 68,
+      crashResist: 42,
+      endurance: 88,
+      stability: 84,
+    },
+  },
+  brushless_f9ab: {
+    id: "brushless_f9ab",
+    name: "F9A-B 4S 無刷競技機",
+    subtitle: "280g / 140mm 軸距 / 無刷 / 4S LiPo（專題主角機）",
+    quadKey: "QUAD",
+    ballRadius: 0.1,
+    diameterCm: 20,
+    weightGrams: 280,
+    battery: "4S 14.8V 850mAh",
+    defaultPidPreset: "C_手動調參+抗積分飽和",
+    stats: {
+      twr: 95,
+      agility: 94,
+      crashResist: 85,
+      endurance: 64,
+      stability: 90,
+    },
+  },
+  heavy_c40: {
+    id: "heavy_c40",
+    name: "Class 40 6S 大型重型球機",
+    subtitle: "1.15kg / 40cm 球徑 / 270mm 軸距 / 6S 重裝衝突型",
+    quadKey: "QUAD_HEAVY_C40",
+    ballRadius: 0.2,
+    diameterCm: 40,
+    weightGrams: 1150,
+    battery: "6S 22.2V 2600mAh",
+    defaultPidPreset: "F_Class40重型機",
+    stats: {
+      twr: 82,
+      agility: 58,
+      crashResist: 96,
+      endurance: 74,
+      stability: 86,
+    },
+  },
+};
+
+export function resolveDroneSpec(droneTypeOrQuadKey) {
+  if (DRONE_CATALOG[droneTypeOrQuadKey]) {
+    return DRONE_CATALOG[droneTypeOrQuadKey];
+  }
+  const byQuad = Object.values(DRONE_CATALOG).find((d) => d.quadKey === droneTypeOrQuadKey);
+  return byQuad || DRONE_CATALOG.brushless_f9ab;
+}
 
 export const SENSOR = {
   gyro_noise_std: 0.02,
@@ -54,18 +135,141 @@ export const ALT_PID = {
   kd: 4.0,
 };
 
-export const ARENA = {
-  length: 6.0,
-  width: 3.0,
-  height: 3.0,
-  goalXOffset: 2.0,
-  goalHeight: 1.85,
-  goalRadius: 0.3,
-  goalTubeRadius: 0.035,
-  ballRadius: 0.1,
-  setDuration: 180.0,
-  totalSets: 3,
-  dt: 0.001,
+function makeArenaSpec(spec) {
+  const goalRadius = Number(((spec.goalInnerRadius + spec.goalOuterRadius) * 0.5).toFixed(4));
+  const goalTubeRadius = Number(((spec.goalOuterRadius - spec.goalInnerRadius) * 0.5).toFixed(4));
+  return {
+    ...spec,
+    goalRadius,
+    goalTubeRadius,
+    ballRadius: 0.1,
+    setDuration: 180.0,
+    totalSets: 3,
+    dt: 0.001,
+  };
+}
+
+export const ARENA_CATALOG = {
+  fai_f9ab: makeArenaSpec({
+    id: "fai_f9ab",
+    name: "FAI F9A-B / 台灣天穹盃標準場",
+    shortName: "F9A-B (6×3×3m)",
+    description: "台灣校園與 F9A-B 3v3 主流賽事規格，40 cm 淨空球門內徑",
+    length: 6.0,
+    width: 3.0,
+    height: 3.0,
+    goalXOffset: 2.0,
+    goalHeight: 1.85,
+    goalInnerRadius: 0.2,
+    goalOuterRadius: 0.35,
+    goalDepth: 0.1,
+    recommendedDrone: "brushless_f9ab",
+    recommendedTeamSize: 3,
+  }),
+  fida_c20: makeArenaSpec({
+    id: "fida_c20",
+    name: "FIDA Class 20 國際標準場",
+    shortName: "FIDA C20 (8×4×3m)",
+    description: "30 cm 緊湊球門內徑，20 cm 球機僅餘 10 cm 淨空餘裕，考驗精準射門",
+    length: 8.0,
+    width: 4.0,
+    height: 3.0,
+    goalXOffset: 2.8,
+    goalHeight: 1.85,
+    goalInnerRadius: 0.15,
+    goalOuterRadius: 0.25,
+    goalDepth: 0.1,
+    recommendedDrone: "brushless_f9ab",
+    recommendedTeamSize: 3,
+  }),
+  fai_f9aa: makeArenaSpec({
+    id: "fai_f9aa",
+    name: "FAI F9A-A / Class 40 大型職業場",
+    shortName: "F9A-A (14×7×5m)",
+    description: "國際 5v5 與 40 cm 重型球機專用大場館，60 cm 淨空大球門",
+    length: 14.0,
+    width: 7.0,
+    height: 5.0,
+    goalXOffset: 5.0,
+    goalHeight: 2.5,
+    goalInnerRadius: 0.3,
+    goalOuterRadius: 0.5,
+    goalDepth: 0.12,
+    recommendedDrone: "heavy_c40",
+    recommendedTeamSize: 5,
+  }),
+};
+
+export function resolveArenaConfig(arenaId = "fai_f9ab") {
+  const base = ARENA_CATALOG[arenaId] || ARENA_CATALOG.fai_f9ab;
+  return { ...base };
+}
+
+export const ARENA = ARENA_CATALOG.fai_f9ab;
+
+export const VENUE_THEMES = {
+  gymnasium: {
+    id: "gymnasium",
+    name: "大學室內體育館",
+    description: "楓木地板、場邊觀眾看台與明亮校園比賽照明",
+    skyHex: "#0f172a",
+    floorStyle: "wood",
+  },
+  esports: {
+    id: "esports",
+    name: "電競舞台館",
+    description: "深邃暗夜舞台、紅藍聚光燈與高懸即時記分大螢幕",
+    skyHex: "#050711",
+    floorStyle: "esports",
+  },
+  lab: {
+    id: "lab",
+    name: "科技飛控實驗室",
+    description: "校準座標網格地板、防撞護牆與高對比測試空間",
+    skyHex: "#060b16",
+    floorStyle: "grid",
+  },
+};
+
+export const CONTROL_PROFILES = {
+  throttleModes: {
+    alt_hold: {
+      id: "alt_hold",
+      name: "新手自動定高 (Alt-Hold)",
+      description: "鬆開油門桿自動穩定懸停，適合初次體驗與專注走位射門",
+    },
+    manual: {
+      id: "manual",
+      name: "比賽真實手動油門 + 內八解鎖",
+      description: "油門直控四馬達總推力；起飛前須於地面執行左內八解鎖",
+    },
+  },
+  stickLayouts: {
+    mode2: {
+      id: "mode2",
+      name: "Mode 2（美國手）",
+      leftStick: "油門 (Z) / 偏航 (Yaw)",
+      rightStick: "俯仰 (Pitch) / 橫滾 (Roll)",
+    },
+    mode1: {
+      id: "mode1",
+      name: "Mode 1（日本手）",
+      leftStick: "俯仰 (Pitch) / 偏航 (Yaw)",
+      rightStick: "油門 (Z) / 橫滾 (Roll)",
+    },
+  },
+  attitudeModes: {
+    angle: {
+      id: "angle",
+      name: "Angle 自穩模式",
+      description: "雙環串級控制，鬆桿自動回平（最大傾角 42°）",
+    },
+    acro: {
+      id: "acro",
+      name: "Acro 競技手動模式",
+      description: "單純角速度追蹤，適合高階自由翻滾與高速閃避",
+    },
+  },
 };
 
 export const PID_SETS = {
@@ -133,6 +337,19 @@ export const PID_SETS = {
     rate_kd: [0.00018, 0.00018, 0.0],
     i_limit: 0.08,
     impact_iterm_freeze: false,
+  },
+  "F_Class40重型機": {
+    key: "F",
+    label: "F_Class40重型機",
+    description: "Class 40 6S 40cm 重型球機（含抗積分飽和）",
+    quadKey: "QUAD_HEAVY_C40",
+    angle_kp: 9.5,
+    max_rate: 540.0 * DEG2RAD,
+    rate_kp: [0.32, 0.32, 0.28],
+    rate_ki: [2.4, 2.4, 1.8],
+    rate_kd: [0.006, 0.006, 0.0],
+    i_limit: 1.2,
+    impact_iterm_freeze: true,
   },
 };
 

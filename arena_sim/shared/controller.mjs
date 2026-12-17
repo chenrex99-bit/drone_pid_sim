@@ -35,7 +35,7 @@ export class FlightController {
     this.reset();
   }
 
-  reset() {
+  reset(options = {}) {
     this.iterm = [0, 0, 0];
     this.altI = 0.0;
     this.dtermLpf = new LowPass(this.sensor.dterm_lpf_hz, this.dt);
@@ -44,7 +44,57 @@ export class FlightController {
     this.freezeTimer = 0.0;
     this.impactDetectedAt = [];
     this.lastSaturated = false;
-    this.targetAlt = 1.5;
+    this.targetAlt = Number.isFinite(options.targetAlt) ? options.targetAlt : 1.5;
+    this.throttleMode = options.throttleMode || this.throttleMode || "alt_hold";
+    this.requireArming =
+      options.requireArming !== undefined
+        ? Boolean(options.requireArming)
+        : Boolean(this.requireArming ?? false);
+    this.armed =
+      options.armed !== undefined ? Boolean(options.armed) : !this.requireArming;
+    this.armHoldTimer = 0.0;
+  }
+
+  arm() {
+    this.armed = true;
+    this.armHoldTimer = 0.0;
+  }
+
+  disarm() {
+    this.armed = false;
+    this.armHoldTimer = 0.0;
+    this.iterm = [0, 0, 0];
+    this.altI = 0.0;
+  }
+
+  updateArming(stick, quad, droneRadius = 0.1) {
+    if (!this.requireArming) {
+      this.armed = true;
+      return true;
+    }
+    if (this.armed) return true;
+
+    const nearGround = quad.pos[2] <= droneRadius + 0.18;
+    const inwardSticks =
+      stick.throttle < -0.7 &&
+      Math.abs(stick.yaw) > 0.55 &&
+      stick.pitch < -0.45;
+
+    if (stick.armCmd === true) {
+      this.arm();
+      return true;
+    }
+
+    if (nearGround && inwardSticks) {
+      this.armHoldTimer += this.dt;
+      if (this.armHoldTimer >= 0.4) {
+        this.arm();
+        return true;
+      }
+    } else {
+      this.armHoldTimer = 0.0;
+    }
+    return false;
   }
 
   /**
@@ -159,17 +209,23 @@ export class FlightController {
    *     roll     : [-1, 1]（+ 右傾）
    *     mode     : 'angle' | 'acro'
    */
-  computeSetpointFromStick(stick, quad, yawAngle) {
+  computeSetpointFromStick(stick, quad, yawAngle, opts = {}) {
+    const arenaHeight = Number.isFinite(opts.arenaHeight) ? opts.arenaHeight : 3.0;
+    const droneRadius = Number.isFinite(opts.droneRadius) ? opts.droneRadius : 0.1;
+    const locked = Boolean(opts.locked);
+
+    if (locked || !this.armed) {
+      this.iterm = [0, 0, 0];
+      this.altI = 0.0;
+      this.targetAlt = Math.max(droneRadius, quad.pos[2]);
+      return { rateSp: [0, 0, 0], thrust: 0.0 };
+    }
+
     const maxTilt = 42.0 * (Math.PI / 180.0);
     const maxYawRate = 240.0 * (Math.PI / 180.0);
-
-    // 高度輔助：依油門桿微調目標高度（更貼近場邊 LOS 練習操控感）
-    const climbRate = 2.6;
-    if (typeof stick.targetAlt === "number") {
-      this.targetAlt = Math.max(0.25, Math.min(2.8, stick.targetAlt));
-    } else {
-      this.targetAlt = Math.max(0.25, Math.min(2.8, this.targetAlt + stick.throttle * climbRate * this.dt));
-    }
+    const minAlt = Math.max(0.2, droneRadius + 0.12);
+    const maxAlt = Math.max(minAlt + 0.5, arenaHeight - droneRadius - 0.1);
+    const throttleMode = stick.throttleMode || this.throttleMode || "alt_hold";
 
     let rateSp;
     if (stick.mode === "acro") {
@@ -188,7 +244,32 @@ export class FlightController {
       rateSp = this.angleLoop(quad.R, zDesWorld, stick.yaw * maxYawRate);
     }
 
-    const thrust = this.altitudeLoop(this.targetAlt, quad.pos[2], quad.vel[2], quad.R);
+    let thrust;
+    if (throttleMode === "manual") {
+      const hoverThrust = this.qp.mass * this.qp.gravity;
+      const minThrust = 4.0 * this.qp.motor_min_thrust;
+      const maxThrust = 4.0 * this.qp.motor_max_thrust * 0.92;
+      const tStick = Math.max(-1.0, Math.min(1.0, stick.throttle || 0));
+      if (tStick >= 0) {
+        thrust = hoverThrust + tStick * (maxThrust - hoverThrust);
+      } else {
+        thrust = hoverThrust + tStick * (hoverThrust - minThrust);
+      }
+      this.targetAlt = Math.max(minAlt, Math.min(maxAlt, quad.pos[2]));
+    } else {
+      // 高度輔助：依油門桿微調目標高度（更貼近場邊 LOS 練習操控感）
+      const climbRate = 2.6;
+      if (typeof stick.targetAlt === "number") {
+        this.targetAlt = Math.max(minAlt, Math.min(maxAlt, stick.targetAlt));
+      } else {
+        this.targetAlt = Math.max(
+          minAlt,
+          Math.min(maxAlt, this.targetAlt + (stick.throttle || 0) * climbRate * this.dt)
+        );
+      }
+      thrust = this.altitudeLoop(this.targetAlt, quad.pos[2], quad.vel[2], quad.R);
+    }
+
     return { rateSp, thrust };
   }
 }

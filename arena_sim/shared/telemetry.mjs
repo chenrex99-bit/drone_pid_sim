@@ -36,6 +36,8 @@ export class MatchTelemetry {
       satSamples: 0,
       iSatSamples: 0,
       tiltErrSqSum: 0,
+      acroRateErrSqSum: 0,
+      acroSamples: 0,
       maxTiltDeg: 0,
       recoveryTimes: [],
       secondaryBounces: 0,
@@ -76,7 +78,12 @@ export class MatchTelemetry {
       if (drone.role === "defender" && evt.otherId && evt.otherId.endsWith("1")) {
         s.blocks += 1;
       }
-    } else if (evt.type === "goal_rim" || evt.type === "net" || evt.type === "ground") {
+    } else if (
+      evt.type === "goal_rim" ||
+      evt.type === "goal_post" ||
+      evt.type === "net" ||
+      evt.type === "ground"
+    ) {
       s.frameCollisions += 1;
     }
 
@@ -134,8 +141,23 @@ export class MatchTelemetry {
       }
 
       const [roll, pitch] = quatToEuler(d.quad.q);
-      const errDeg = Math.hypot((roll * 180) / Math.PI - d.lastStick.roll * 42, (pitch * 180) / Math.PI - d.lastStick.pitch * 42);
-      s.tiltErrSqSum += errDeg * errDeg;
+      if (d.lastStick && d.lastStick.mode === "acro") {
+        const sp = d.lastRateSp || [0, 0, 0];
+        const rateErrDegS = Math.hypot(
+          ((d.quad.omega[0] - sp[0]) * 180) / Math.PI,
+          ((d.quad.omega[1] - sp[1]) * 180) / Math.PI
+        );
+        s.acroRateErrSqSum += rateErrDegS * rateErrDegS;
+        s.acroSamples += 1;
+        const eqDeg = rateErrDegS * 0.08;
+        s.tiltErrSqSum += eqDeg * eqDeg;
+      } else {
+        const errDeg = Math.hypot(
+          (roll * 180) / Math.PI - (d.lastStick?.roll || 0) * 42,
+          (pitch * 180) / Math.PI - (d.lastStick?.pitch || 0) * 42
+        );
+        s.tiltErrSqSum += errDeg * errDeg;
+      }
 
       // 追蹤最近一次碰撞的恢復狀況
       const imp = s.activeImpact;
@@ -230,6 +252,7 @@ export class MatchTelemetry {
         iSatPct: (s.iSatSamples / n) * 100,
         motorSatPct: (s.satSamples / n) * 100,
         attRmsDeg: Math.sqrt(s.tiltErrSqSum / n),
+        acroRateRmsDegPerSec: s.acroSamples > 0 ? Math.sqrt(s.acroRateErrSqSum / s.acroSamples) : 0,
       });
     }
     return rows;

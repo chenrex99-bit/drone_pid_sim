@@ -8,7 +8,8 @@
     "motor_tau": 0.02,
     "yaw_coeff": 0.012,
     "drag_coeff": 0.08,
-    "gravity": 9.81
+    "gravity": 9.81,
+    "ballRadius": 0.1
   },
   "QUAD_BRUSHED_1020": {
     "mass": 0.1,
@@ -19,7 +20,20 @@
     "motor_tau": 0.04,
     "yaw_coeff": 0.008,
     "drag_coeff": 0.06,
-    "gravity": 9.81
+    "gravity": 9.81,
+    "ballRadius": 0.1
+  },
+  "QUAD_HEAVY_C40": {
+    "mass": 1.15,
+    "arm_length": 0.135,
+    "inertia": [0.0085, 0.0085, 0.0155],
+    "motor_max_thrust": 12.5,
+    "motor_min_thrust": 0.15,
+    "motor_tau": 0.025,
+    "yaw_coeff": 0.018,
+    "drag_coeff": 0.16,
+    "gravity": 9.81,
+    "ballRadius": 0.2
   },
   "SENSOR": {
     "gyro_noise_std": 0.02,
@@ -38,14 +52,74 @@
     "ki": 2.0,
     "kd": 4.0
   },
+  "ARENA_CATALOG": {
+    "fai_f9ab": {
+      "id": "fai_f9ab",
+      "name": "FAI F9A-B / 台灣天穹盃標準場",
+      "length": 6.0,
+      "width": 3.0,
+      "height": 3.0,
+      "goalXOffset": 2.0,
+      "goalHeight": 1.85,
+      "goalInnerRadius": 0.2,
+      "goalOuterRadius": 0.35,
+      "goalDepth": 0.1,
+      "goalRadius": 0.275,
+      "goalTubeRadius": 0.075,
+      "ballRadius": 0.1,
+      "setDuration": 180.0,
+      "totalSets": 3,
+      "dt": 0.001
+    },
+    "fida_c20": {
+      "id": "fida_c20",
+      "name": "FIDA Class 20 國際標準場",
+      "length": 8.0,
+      "width": 4.0,
+      "height": 3.0,
+      "goalXOffset": 2.8,
+      "goalHeight": 1.85,
+      "goalInnerRadius": 0.15,
+      "goalOuterRadius": 0.25,
+      "goalDepth": 0.1,
+      "goalRadius": 0.2,
+      "goalTubeRadius": 0.05,
+      "ballRadius": 0.1,
+      "setDuration": 180.0,
+      "totalSets": 3,
+      "dt": 0.001
+    },
+    "fai_f9aa": {
+      "id": "fai_f9aa",
+      "name": "FAI F9A-A / Class 40 大型職業場",
+      "length": 14.0,
+      "width": 7.0,
+      "height": 5.0,
+      "goalXOffset": 5.0,
+      "goalHeight": 2.5,
+      "goalInnerRadius": 0.3,
+      "goalOuterRadius": 0.5,
+      "goalDepth": 0.12,
+      "goalRadius": 0.4,
+      "goalTubeRadius": 0.1,
+      "ballRadius": 0.1,
+      "setDuration": 180.0,
+      "totalSets": 3,
+      "dt": 0.001
+    }
+  },
   "ARENA": {
+    "id": "fai_f9ab",
     "length": 6.0,
     "width": 3.0,
     "height": 3.0,
     "goalXOffset": 2.0,
     "goalHeight": 1.85,
-    "goalRadius": 0.3,
-    "goalTubeRadius": 0.035,
+    "goalInnerRadius": 0.2,
+    "goalOuterRadius": 0.35,
+    "goalDepth": 0.1,
+    "goalRadius": 0.275,
+    "goalTubeRadius": 0.075,
     "ballRadius": 0.1,
     "setDuration": 180.0,
     "totalSets": 3,
@@ -116,6 +190,19 @@
       "rate_kd": [0.00018, 0.00018, 0.0],
       "i_limit": 0.08,
       "impact_iterm_freeze": false
+    },
+    "F_Class40重型機": {
+      "key": "F",
+      "label": "F_Class40重型機",
+      "description": "Class 40 6S 40cm 重型球機（含抗積分飽和）",
+      "quadKey": "QUAD_HEAVY_C40",
+      "angle_kp": 9.5,
+      "max_rate_deg": 540.0,
+      "rate_kp": [0.32, 0.32, 0.28],
+      "rate_ki": [2.4, 2.4, 1.8],
+      "rate_kd": [0.006, 0.006, 0.0],
+      "i_limit": 1.2,
+      "impact_iterm_freeze": true
     }
   }
 }

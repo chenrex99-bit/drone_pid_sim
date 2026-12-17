@@ -1,13 +1,14 @@
 /**
- * engine.mjs — 統一模擬主引擎（供瀏覽器單人、標準化壓測與 Node.js 多人伺服器共用）
+ * engine.mjs — 統一模擬主引擎 2.0（供瀏覽器單人、標準化壓測與 Node.js 多人伺服器共用）
  */
 
 import {
   ALT_PID,
-  ARENA,
   IMPACT_DETECT,
   QUAD_CATALOG,
   SENSOR,
+  resolveArenaConfig,
+  resolveDroneSpec,
   resolvePidConfig,
 } from "./presets.mjs";
 import {
@@ -17,24 +18,47 @@ import {
   resolveArenaCollisions,
 } from "./physics.mjs";
 import { FlightController, LowPass } from "./controller.mjs";
-import { F9ABRulesEngine, SLOT_DEFS } from "./rules.mjs";
+import { F9ABRulesEngine, buildSlotDefs } from "./rules.mjs";
 import { TacticalAI } from "./ai.mjs";
 import { MatchTelemetry } from "./telemetry.mjs";
 
-const DEFAULT_STICK = { throttle: 0, yaw: 0, pitch: 0, roll: 0, mode: "angle" };
+const DEFAULT_STICK = {
+  throttle: 0,
+  yaw: 0,
+  pitch: 0,
+  roll: 0,
+  mode: "angle",
+  throttleMode: null,
+  armCmd: false,
+};
 
 export class ArenaMatchEngine {
   /**
    * @param {object} config
-   * @param {Array<object>} [config.slots] 每席位 { id, mode: 'human'|'ai'|'off', pidPreset, pidOverrides, playerName }
+   * @param {string} [config.arenaId] 'fai_f9ab' | 'fida_c20' | 'fai_f9aa'
+   * @param {string} [config.venueTheme] 'gymnasium' | 'esports' | 'lab'
+   * @param {number} [config.teamSize] 1 | 2 | 3 | 5
+   * @param {string} [config.drillMode] 'free' | 'ring_challenge' | 'penalty_fai' | 'penalty_fida' | 'survival'
+   * @param {string} [config.throttleMode] 'alt_hold' | 'manual'
+   * @param {boolean} [config.requireArming]
+   * @param {boolean} [config.skipCountdown]
+   * @param {Array<object>} [config.slots]
    * @param {boolean} [config.practiceMode]
    * @param {number} [config.setDuration]
    * @param {number} [config.totalSets]
-   * @param {string} [config.aiAggression] 'low' | 'medium' | 'high'
+   * @param {string} [config.aiAggression]
    * @param {number} [config.seed]
    */
   constructor(config = {}) {
-    this.arena = { ...ARENA };
+    this.arenaId = config.arenaId || "fai_f9ab";
+    this.arena = resolveArenaConfig(this.arenaId);
+    this.venueTheme = config.venueTheme || "lab";
+    this.teamSize = [1, 2, 3, 5].includes(Number(config.teamSize)) ? Number(config.teamSize) : 3;
+    this.drillMode = config.drillMode || "free";
+    this.throttleMode = config.throttleMode || "alt_hold";
+    this.requireArming = Boolean(config.requireArming ?? false);
+    this.slotDefs = buildSlotDefs(this.teamSize, this.arena);
+
     this.dt = this.arena.dt;
     this.seed = Number(config.seed ?? 20261216);
     this.rng = new DeterministicRng(this.seed);
@@ -42,8 +66,12 @@ export class ArenaMatchEngine {
     this.telemetry = new MatchTelemetry();
     this.rules = new F9ABRulesEngine(this.arena, {
       practiceMode: config.practiceMode ?? true,
+      teamSize: this.teamSize,
+      slotDefs: this.slotDefs,
       setDuration: config.setDuration ?? this.arena.setDuration,
       totalSets: config.totalSets ?? this.arena.totalSets,
+      drillMode: this.drillMode,
+      skipCountdown: config.skipCountdown,
     });
 
     this.humanInputs = new Map();
@@ -53,26 +81,44 @@ export class ArenaMatchEngine {
 
   initDrones(slotConfigs) {
     const byId = new Map((slotConfigs || []).map((s) => [s.id, s]));
-    this.drones = SLOT_DEFS.map((def) => {
+    this.drones = this.slotDefs.map((def) => {
       const sc = byId.get(def.id) || {};
-      const pid = resolvePidConfig(sc.pidPreset || "C_手動調參+抗積分飽和", sc.pidOverrides || null);
-      const quadParams = QUAD_CATALOG[pid.quadKey] || QUAD_CATALOG.QUAD;
+      const explicitDrone = sc.droneType ? resolveDroneSpec(sc.droneType) : null;
+      const defaultPreset = explicitDrone ? explicitDrone.defaultPidPreset : "C_手動調參+抗積分飽和";
+      const pid = resolvePidConfig(sc.pidPreset || defaultPreset, sc.pidOverrides || null);
+
+      const resolvedQuadKey = explicitDrone ? explicitDrone.quadKey : pid.quadKey;
+      pid.quadKey = resolvedQuadKey;
+      const quadParams = QUAD_CATALOG[resolvedQuadKey] || QUAD_CATALOG.QUAD;
+      const droneSpec = explicitDrone || resolveDroneSpec(resolvedQuadKey);
+      const radius = Number(quadParams.ballRadius || droneSpec.ballRadius || 0.1);
+
       const quad = new Quadrotor6DoF(quadParams);
       const controller = new FlightController(pid, ALT_PID, quadParams, SENSOR, IMPACT_DETECT, this.dt);
       const delaySteps = Math.max(1, Math.round(SENSOR.control_delay / this.dt));
       const mode = sc.mode || "ai";
+      const droneThrottleMode = sc.throttleMode || this.throttleMode;
+      const droneRequireArming = mode === "human" && this.requireArming;
 
-      const drone = {
+      controller.reset({
+        targetAlt: def.spawn[2],
+        throttleMode: droneThrottleMode,
+        requireArming: droneRequireArming,
+        armed: !droneRequireArming,
+      });
+
+      return {
         id: def.id,
         team: def.team,
         role: def.role,
         subRole: def.subRole,
         label: def.label,
+        droneType: droneSpec.id,
         playerName: sc.playerName || (mode === "ai" ? `AI-${def.id}` : def.id),
         mode, // 'human' | 'ai' | 'off'
         enabled: mode !== "off",
         disabled: false,
-        radius: this.arena.ballRadius,
+        radius,
         pid,
         quad,
         controller,
@@ -80,10 +126,10 @@ export class ArenaMatchEngine {
         delaySteps,
         cmdQueue: [],
         lastSaturated: false,
-        lastStick: { ...DEFAULT_STICK },
+        lastStick: { ...DEFAULT_STICK, throttleMode: droneThrottleMode },
+        lastRateSp: [0, 0, 0],
         invertedTimer: 0,
       };
-      return drone;
     });
 
     this.telemetry.reset();
@@ -91,23 +137,34 @@ export class ArenaMatchEngine {
       this.telemetry.registerDrone(d);
     }
     this.rules.resetMatch();
-    this.rules.resetSetPositions(this.drones);
+    this.rules.resetSetPositions(this.drones, {
+      onGround: !this.rules.skipCountdown || this.rules.phase === "countdown",
+    });
   }
 
   setHumanInput(droneId, stick) {
     this.humanInputs.set(droneId, { ...DEFAULT_STICK, ...stick });
   }
 
+  armDrone(droneId) {
+    const d = this.drones.find((x) => x.id === droneId);
+    if (d) d.controller.arm();
+  }
+
   resetDrone(droneId) {
     const d = this.drones.find((x) => x.id === droneId);
-    const def = SLOT_DEFS.find((x) => x.id === droneId);
+    const def = this.slotDefs.find((x) => x.id === droneId);
     if (!d || !def) return;
     d.enabled = d.mode !== "off";
     d.disabled = false;
     d.invertedTimer = 0;
     d.quad.reset([...def.spawn], eulerToQuat(0, 0, def.yaw));
-    d.controller.reset();
-    d.controller.targetAlt = def.spawn[2];
+    d.controller.reset({
+      targetAlt: def.spawn[2],
+      throttleMode: d.controller.throttleMode,
+      requireArming: d.controller.requireArming,
+      armed: !d.controller.requireArming,
+    });
     const hover = (d.quad.m * d.quad.g) / 4.0;
     d.cmdQueue = Array.from({ length: d.delaySteps }, () => [hover, hover, hover, hover]);
   }
@@ -132,11 +189,12 @@ export class ArenaMatchEngine {
 
     const dt = this.dt;
     const t = this.rules.matchTime;
+    const isHoldingPhase = this.rules.phase === "countdown" || this.rules.phase === "intermission";
+    const windVec = this.rules.drillState?.windVec || [0, 0, 0];
 
     for (const d of this.drones) {
       if (!d.enabled || d.disabled) continue;
 
-      // 1. 取得飛手或 AI 指令
       let stick;
       if (d.mode === "human") {
         stick = this.humanInputs.get(d.id) || DEFAULT_STICK;
@@ -145,7 +203,10 @@ export class ArenaMatchEngine {
       }
       d.lastStick = stick;
 
-      // 2. 陀螺儀感測（雜訊 + 量程 + 90 Hz LPF）
+      if (!isHoldingPhase && d.controller.requireArming) {
+        d.controller.updateArming(stick, d.quad, d.radius);
+      }
+
       const gx = d.quad.omega[0] + this.rng.nextGaussian() * SENSOR.gyro_noise_std;
       const gy = d.quad.omega[1] + this.rng.nextGaussian() * SENSOR.gyro_noise_std;
       const gz = d.quad.omega[2] + this.rng.nextGaussian() * SENSOR.gyro_noise_std;
@@ -157,32 +218,47 @@ export class ArenaMatchEngine {
       ];
       const gyroF = d.gyroLpf.filter(gyroRaw);
 
-      // 3. 串級 PID
       const yawAngle = Math.atan2(
         2 * (d.quad.q[0] * d.quad.q[3] + d.quad.q[1] * d.quad.q[2]),
         1 - 2 * (d.quad.q[2] * d.quad.q[2] + d.quad.q[3] * d.quad.q[3])
       );
-      const { rateSp, thrust } = d.controller.computeSetpointFromStick(stick, d.quad, yawAngle);
-      const torque = d.controller.rateLoop(rateSp, gyroF, t, gyroRaw);
-      d.controller.lastSaturated = d.lastSaturated;
 
-      // 4. X 型混控 + 延遲佇列 + 動力學積分
-      const { motorCmd, saturated } = d.quad.mix(thrust, torque);
+      const locked = isHoldingPhase || !d.controller.armed;
+      const { rateSp, thrust } = d.controller.computeSetpointFromStick(stick, d.quad, yawAngle, {
+        arenaHeight: this.arena.height,
+        droneRadius: d.radius,
+        locked,
+      });
+      d.lastRateSp = rateSp;
+
+      let motorCmd;
+      let saturated = false;
+      if (locked) {
+        d.controller.iterm = [0, 0, 0];
+        motorCmd = [0, 0, 0, 0];
+      } else {
+        const torque = d.controller.rateLoop(rateSp, gyroF, t, gyroRaw);
+        d.controller.lastSaturated = d.lastSaturated;
+        const mixed = d.quad.mix(thrust, torque);
+        motorCmd = mixed.motorCmd;
+        saturated = mixed.saturated;
+      }
+
       d.lastSaturated = saturated;
       d.cmdQueue.push(motorCmd);
       const delayedCmd = d.cmdQueue.shift();
 
-      // 輕微重力偏心擾動，依機體質量縮放使輕機亦合理穩定
       const torqueScale = d.quad.m / 0.28;
-      const cogDist = [
-        SENSOR.cog_offset_torque[0] * torqueScale,
-        SENSOR.cog_offset_torque[1] * torqueScale,
-        SENSOR.cog_offset_torque[2] * torqueScale,
-      ];
-      d.quad.step(delayedCmd, dt, cogDist);
+      const cogDist = locked
+        ? [0, 0, 0]
+        : [
+            SENSOR.cog_offset_torque[0] * torqueScale,
+            SENSOR.cog_offset_torque[1] * torqueScale,
+            SENSOR.cog_offset_torque[2] * torqueScale,
+          ];
+      d.quad.step(delayedCmd, dt, cogDist, windVec);
     }
 
-    // 5. 3D 球籠 / 護網 / 球門剛體碰撞
     resolveArenaCollisions(this.drones, this.arena, (evt) => {
       const dA = this.drones.find((x) => x.id === evt.droneId);
       if (dA) this.telemetry.recordCollision(evt, dA, t);
@@ -194,9 +270,17 @@ export class ArenaMatchEngine {
       if (this.recentCollisions.length > 24) this.recentCollisions.shift();
     });
 
-    // 6. 規則推進與遙測採樣
     this.rules.step(this.drones, dt, this.telemetry);
-    this.telemetry.stepSample(this.drones, this.rules.matchTime, dt);
+
+    if (this.rules.drillState?.pendingImpactPulse) {
+      const p = this.rules.drillState.pendingImpactPulse;
+      this.rules.drillState.pendingImpactPulse = null;
+      this.injectImpact(p.droneId, p.deltaOmega, p.deltaVel);
+    }
+
+    if (!isHoldingPhase) {
+      this.telemetry.stepSample(this.drones, this.rules.matchTime, dt);
+    }
   }
 
   advance(seconds) {
@@ -213,57 +297,84 @@ export class ArenaMatchEngine {
     return {
       time: now,
       phase: this.rules.phase,
+      matchPhase: this.rules.phase,
       practiceMode: this.rules.practiceMode,
+      arenaId: this.arenaId,
+      arena: { ...this.arena },
+      venueTheme: this.venueTheme,
+      teamSize: this.teamSize,
+      drillMode: this.drillMode,
+      countdown: Number((this.rules.countdown || 0).toFixed(2)),
+      intermissionRemaining: Number((this.rules.intermissionRemaining || 0).toFixed(2)),
       setNumber: this.rules.setNumber,
       totalSets: this.rules.totalSets,
       setTimeRemaining: this.rules.setTimeRemaining,
       score: { ...this.rules.score },
+      totalScore: { ...this.rules.totalScore },
+      setWins: { ...this.rules.setWins },
+      setScores: [...this.rules.setScores],
       needsRetreat: { ...this.rules.needsRetreat },
       lastEvent: this.rules.lastEvent,
+      drillState: this.rules.drillState ? { ...this.rules.drillState } : null,
+      windVec: this.rules.drillState?.windVec ? [...this.rules.drillState.windVec] : [0, 0, 0],
       collisions: fx,
-      drones: this.drones.map((d) => ({
-        id: d.id,
-        team: d.team,
-        role: d.role,
-        playerName: d.playerName,
-        mode: d.mode,
-        enabled: d.enabled,
-        disabled: d.disabled,
-        pidLabel: d.pid.label,
-        quadKey: d.pid.quadKey,
-        pos: d.quad.pos.map((v) => Number(v.toFixed(4))),
-        vel: d.quad.vel.map((v) => Number(v.toFixed(3))),
-        q: d.quad.q.map((v) => Number(v.toFixed(5))),
-        R: d.quad.R,
-        freezeActive: d.controller.freezeTimer > 0,
-        saturated: d.lastSaturated,
-        itermMn: Number((d.controller.iterm[0] * 1000).toFixed(1)),
-        tiltDeg: Number(((Math.acos(Math.max(-1, Math.min(1, d.quad.R[2][2]))) * 180) / Math.PI).toFixed(1)),
-      })),
+      drones: this.drones.map((d) => {
+        const maxF = d.quad.p.motor_max_thrust || 4.0;
+        return {
+          id: d.id,
+          team: d.team,
+          role: d.role,
+          subRole: d.subRole,
+          droneType: d.droneType,
+          radius: d.radius,
+          playerName: d.playerName,
+          mode: d.mode,
+          enabled: d.enabled,
+          disabled: d.disabled,
+          armed: d.controller.armed,
+          throttleMode: d.controller.throttleMode,
+          pidLabel: d.pid.label,
+          quadKey: d.pid.quadKey,
+          pos: d.quad.pos.map((v) => Number(v.toFixed(4))),
+          vel: d.quad.vel.map((v) => Number(v.toFixed(3))),
+          q: d.quad.q.map((v) => Number(v.toFixed(5))),
+          R: d.quad.R,
+          motor: d.quad.motor.map((v) => Number(v.toFixed(3))),
+          motorNorm: d.quad.motor.map((v) => Number(Math.max(0, Math.min(1, v / maxF)).toFixed(3))),
+          freezeActive: d.controller.freezeTimer > 0,
+          saturated: d.lastSaturated,
+          itermMn: Number((d.controller.iterm[0] * 1000).toFixed(1)),
+          tiltDeg: Number(((Math.acos(Math.max(-1, Math.min(1, d.quad.R[2][2]))) * 180) / Math.PI).toFixed(1)),
+        };
+      }),
     };
   }
 }
 
-/**
- * 非同步分批執行標準化 AI 比賽壓測（避免凍結瀏覽器主執行緒）
- */
 export async function runBenchmarkSuite({
   redPreset,
   bluePreset,
   durationSec = 60,
   aiAggression = "high",
   seed = 20261216,
+  arenaId = "fai_f9ab",
+  teamSize = 3,
   onProgress = null,
 }) {
-  const slots = SLOT_DEFS.map((def) => ({
+  const arena = resolveArenaConfig(arenaId);
+  const slotDefs = buildSlotDefs(teamSize, arena);
+  const slots = slotDefs.map((def) => ({
     id: def.id,
     mode: "ai",
     pidPreset: def.team === "red" ? redPreset : bluePreset,
   }));
 
   const engine = new ArenaMatchEngine({
+    arenaId,
+    teamSize,
     slots,
     practiceMode: false,
+    skipCountdown: true,
     setDuration: durationSec,
     totalSets: 1,
     aiAggression,
@@ -271,7 +382,7 @@ export async function runBenchmarkSuite({
   });
 
   const totalSteps = Math.round(durationSec / engine.dt);
-  const chunkSteps = 500; // 每批 0.5 秒模擬時間
+  const chunkSteps = 500;
   for (let done = 0; done < totalSteps; done += chunkSteps) {
     const batch = Math.min(chunkSteps, totalSteps - done);
     for (let i = 0; i < batch; i++) {

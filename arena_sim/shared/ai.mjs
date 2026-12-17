@@ -1,7 +1,6 @@
 /**
- * ai.mjs — FAI F9A-B 角色戰術 AI（攻擊手 / 門將 / 攔截手）
- * 輸出標準飛手桿量 { throttle, yaw, pitch, roll, mode, targetAlt } 給 FlightController，
- * 因此所有 AI 球機的表現都會真實受到各自 PID 增益與抗積分飽和演算法的影響。
+ * ai.mjs — 2.0 角色戰術 AI（攻擊手 / 門將 / 攔截手 / 自由防守員）
+ * 支援 1v1 ~ 5v5 與多尺寸場地動態縮放。
  */
 
 import { quatToEuler } from "./physics.mjs";
@@ -32,12 +31,20 @@ export class TacticalAI {
     if (AGGRESSION_PARAMS[level]) this.aggression = level;
   }
 
-  /**
-   * 計算單台 AI 球機的遙控桿量
-   */
   computeStick(drone, allDrones, rules, arena, simTime) {
-    const ag = AGGRESSION_PARAMS[this.aggression] || AGGRESSION_PARAMS.medium;
     const isRed = drone.team === "red";
+    if (rules.phase === "countdown" || rules.phase === "intermission") {
+      return {
+        throttle: 0,
+        yaw: 0,
+        pitch: 0,
+        roll: 0,
+        mode: "angle",
+        targetAlt: Math.max(drone.radius || 0.1, drone.quad.pos[2]),
+      };
+    }
+
+    const ag = AGGRESSION_PARAMS[this.aggression] || AGGRESSION_PARAMS.medium;
     const attackDir = isRed ? 1 : -1;
     const ownGoalX = isRed ? -arena.goalXOffset : arena.goalXOffset;
     const oppGoalX = isRed ? arena.goalXOffset : -arena.goalXOffset;
@@ -51,84 +58,107 @@ export class TacticalAI {
 
     const pos = drone.quad.pos;
     const vel = drone.quad.vel;
-    const maxY = Math.max(0.6, arena.width * 0.5 - 0.35);
-    let targetPos = [pos[0], pos[1], 1.6];
+    const r = drone.radius || 0.1;
+    const minZ = Math.max(0.55, r + 0.35);
+    const maxZ = Math.max(minZ + 0.5, arena.height - r - 0.35);
+    const maxY = Math.max(0.6, arena.width * 0.5 - Math.max(0.35, r * 2.0));
+    const innerR = arena.goalInnerRadius ?? (arena.goalRadius - arena.goalTubeRadius);
+    const cruiseZ = clamp(arena.goalHeight * 0.85, minZ, maxZ);
+
+    let targetPos = [pos[0], pos[1], cruiseZ];
     let speedFactor = ag.maxTiltScale;
 
-    // 若所屬隊伍處於進球後「退回中線」狀態，優先全速撤回己方半場
     if (rules.needsRetreat[drone.team]) {
-      const retreatX = isRed ? -0.65 : 0.65;
-      targetPos = [retreatX, pos[1] * 0.5, 1.55];
+      const retreatX = isRed ? -Math.max(0.65, arena.length * 0.12) : Math.max(0.65, arena.length * 0.12);
+      targetPos = [retreatX, pos[1] * 0.5, cruiseZ];
       speedFactor = 1.0;
     } else if (drone.role === "striker") {
-      // 攻擊手：依距離球門遠近進行閃避切入與貫穿射門
       const distToGoalX = Math.abs(oppGoalX - pos[0]);
       const sideBias = drone.id === "R1" ? 0.12 : -0.12;
+      const alignRadiusY = Math.max(0.16, innerR * 1.15);
+      const alignRadiusZ = Math.max(0.15, innerR * 1.05);
+      const approachOffset = Math.max(0.45, innerR * 2.2);
 
-      if (distToGoalX > 0.9) {
-        // 中場突破：閃避最近的敵方攔截手
-        let avoidY = Math.sin(simTime * 1.9 + (isRed ? 0 : 2.1)) * 0.55 + sideBias;
-        let avoidZ = arena.goalHeight + Math.cos(simTime * 1.3) * 0.25;
+      if (distToGoalX > Math.max(0.9, arena.length * 0.16)) {
+        let avoidY = Math.sin(simTime * 1.9 + (isRed ? 0 : 2.1)) * (maxY * 0.48) + sideBias;
+        let avoidZ = arena.goalHeight + Math.cos(simTime * 1.3) * Math.min(0.45, (maxZ - minZ) * 0.2);
         for (const def of enemyDefenders) {
           const dx = def.quad.pos[0] - pos[0];
-          if (dx * attackDir > -0.2 && dx * attackDir < 1.2) {
+          if (dx * attackDir > -0.25 && dx * attackDir < 1.5) {
             const dy = pos[1] - def.quad.pos[1];
             const distYZ = Math.hypot(dy, pos[2] - def.quad.pos[2]);
-            if (distYZ < 0.75) {
-              avoidY += (dy >= 0 ? 1 : -1) * 0.65;
+            if (distYZ < 0.85) {
+              avoidY += (dy >= 0 ? 1 : -1) * 0.7;
             }
           }
         }
-        targetPos = [oppGoalX - attackDir * 0.4, clamp(avoidY, -maxY, maxY), clamp(avoidZ, 0.9, 2.5)];
-      } else if (Math.abs(pos[1]) > 0.24 || Math.abs(pos[2] - arena.goalHeight) > 0.22) {
-        // 先對準球門內圈入口
-        targetPos = [oppGoalX - attackDir * 0.45, 0.0, arena.goalHeight];
+        targetPos = [
+          oppGoalX - attackDir * approachOffset,
+          clamp(avoidY, -maxY, maxY),
+          clamp(avoidZ, minZ, maxZ),
+        ];
+      } else if (Math.abs(pos[1]) > alignRadiusY || Math.abs(pos[2] - arena.goalHeight) > alignRadiusZ) {
+        targetPos = [oppGoalX - attackDir * approachOffset, 0.0, clamp(arena.goalHeight, minZ, maxZ)];
         speedFactor = 0.82;
       } else {
-        // 已對準圓框：直線衝刺過框
-        targetPos = [oppGoalX + attackDir * 0.5, 0.0, arena.goalHeight];
+        targetPos = [
+          oppGoalX + attackDir * ((arena.goalDepth ?? 0.1) + r + 0.35),
+          0.0,
+          clamp(arena.goalHeight, minZ, maxZ),
+        ];
         speedFactor = 1.0;
       }
     } else if (drone.subRole === "goalie") {
-      // 門將：守在己方球門前 0.32m 位置，追蹤敵方攻擊手 (y, z) 封阻射門路線
-      const guardX = ownGoalX + attackDir * 0.32;
+      const guardX = ownGoalX + attackDir * Math.max(0.32, r + 0.2);
       let guardY = 0.0;
-      let guardZ = arena.goalHeight;
+      let guardZ = clamp(arena.goalHeight, minZ, maxZ);
+      const trackLim = Math.max(0.28, innerR * 1.4);
       if (enemyStriker) {
-        guardY = clamp(enemyStriker.quad.pos[1] * 0.55, -0.35, 0.35);
-        guardZ = clamp(enemyStriker.quad.pos[2], arena.goalHeight - 0.28, arena.goalHeight + 0.28);
+        guardY = clamp(enemyStriker.quad.pos[1] * 0.55, -trackLim, trackLim);
+        guardZ = clamp(
+          enemyStriker.quad.pos[2],
+          Math.max(minZ, arena.goalHeight - trackLim),
+          Math.min(maxZ, arena.goalHeight + trackLim)
+        );
       }
       targetPos = [guardX, guardY, guardZ];
       speedFactor = 0.88;
     } else {
-      // 攔截手：預測敵方攻擊手位置並主動迎撞阻擋
+      // 攔截手 / 自由防守員：多機依編號錯開側向路線
+      const slotNum = Number(drone.id.slice(1)) || 3;
+      const laneBias = slotNum === 4 ? -maxY * 0.35 : slotNum === 5 ? 0 : maxY * 0.35;
+
       if (enemyStriker) {
         const ep = enemyStriker.quad.pos;
         const ev = enemyStriker.quad.vel;
         const leadT = ag.interceptLead;
-        // 若對方剛進入己方半場或朝我方球門前進，積極迎擊；否則在中線附近巡弋
         const predX = ep[0] + ev[0] * leadT;
         const predY = ep[1] + ev[1] * leadT;
         const predZ = ep[2] + ev[2] * leadT;
 
-        const ownHalfCheck = isRed ? predX < 0.8 : predX > -0.8;
+        const ownHalfBound = arena.length * 0.16;
+        const ownHalfCheck = isRed ? predX < ownHalfBound : predX > -ownHalfBound;
         if (ownHalfCheck) {
           targetPos = [
-            clamp(predX, ownGoalX + attackDir * 0.35, attackDir * 0.9),
-            clamp(predY, -maxY, maxY),
-            clamp(predZ, 0.65, 2.5),
+            clamp(predX, ownGoalX + attackDir * (r + 0.28), attackDir * ownHalfBound),
+            clamp(predY + laneBias * 0.2, -maxY, maxY),
+            clamp(predZ, minZ, maxZ),
           ];
           speedFactor = ag.ramGain;
         } else {
-          targetPos = [attackDir * -0.35, clamp(predY * 0.6, -maxY * 0.8, maxY * 0.8), arena.goalHeight];
+          const patrolX = drone.subRole === "sweeper" ? ownGoalX + attackDir * (arena.length * 0.18) : attackDir * -arena.length * 0.08;
+          targetPos = [
+            patrolX,
+            clamp(predY * 0.55 + laneBias * 0.4, -maxY * 0.85, maxY * 0.85),
+            clamp(arena.goalHeight, minZ, maxZ),
+          ];
           speedFactor = 0.72;
         }
       } else {
-        targetPos = [attackDir * -0.45, 0.0, 1.55];
+        targetPos = [attackDir * -arena.length * 0.08, laneBias, cruiseZ];
       }
     }
 
-    // PD 位置外環轉成世界加速度需求 → 換成機體目前 Yaw 下的 pitch / roll 桿量
     const ex = targetPos[0] - pos[0];
     const ey = targetPos[1] - pos[1];
     const kpPos = 1.85;
@@ -141,7 +171,6 @@ export class TacticalAI {
     const cy = Math.cos(yaw);
     const sy = Math.sin(yaw);
 
-    // 轉到機體水平朝向座標：+fwd 對應 +pitch（朝前傾）、+left 對應 -roll（左傾）
     const aFwd = cy * axWorld + sy * ayWorld;
     const aLeft = -sy * axWorld + cy * ayWorld;
 
@@ -149,7 +178,6 @@ export class TacticalAI {
     const pitchCmd = clamp((aFwd / maxAccel) * speedFactor, -1.0, 1.0);
     const rollCmd = clamp((-aLeft / maxAccel) * speedFactor, -1.0, 1.0);
 
-    // 讓機頭緩慢朝向目標方向或進攻方向
     const desiredYaw = isRed ? 0.0 : Math.PI;
     const yawErr = wrapAngle(desiredYaw - yaw);
     const yawCmd = clamp(yawErr * 0.9, -0.5, 0.5);
@@ -160,6 +188,7 @@ export class TacticalAI {
       pitch: pitchCmd,
       roll: rollCmd,
       mode: "angle",
+      throttleMode: "alt_hold",
       targetAlt: targetPos[2],
     };
   }
