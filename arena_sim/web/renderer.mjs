@@ -74,6 +74,7 @@ export class ArenaRenderer {
     this.shockwaves = [];
     this.netRipples = [];
     this.confetti = [];
+    this.goalPulseRings = [];
     this.startBeacons = [];
 
     this.arenaGroup = null;
@@ -84,6 +85,7 @@ export class ArenaRenderer {
     this.blueGoalGroup = null;
     this.redGoalRing = null;
     this.blueGoalRing = null;
+    this.goalGlow = { red: null, blue: null };
     this.floorGuide = null;
     this.checkpointRing = null;
     this.showcaseEntry = null;
@@ -180,6 +182,7 @@ export class ArenaRenderer {
     }
     this.startBeacons = [];
     this.jumbotron = null;
+    this.goalGlow = { red: null, blue: null };
 
     this._buildLights();
     this._buildArena();
@@ -376,9 +379,9 @@ export class ArenaRenderer {
     netMesh.position.set(0, H * 0.5, 0);
     grp.add(netMesh);
 
-    // 兩側懸吊球門框（使用 group 以利 Q 彈晃動）
+    // 兩側懸吊球門框（使用 group 以利 Q 彈晃動，並內建進球發光光暈與點光源）
     const outerR = this.arena.goalOuterRadius ?? (goalRadius + goalTubeRadius);
-    const makeGoal = (xPos, colorHex) => {
+    const makeGoal = (xPos, colorHex, haloHex) => {
       const mount = new THREE.Group();
       mount.position.set(xPos, H, 0);
 
@@ -402,16 +405,36 @@ export class ArenaRenderer {
       ring.position.y = -(H - goalHeight);
       mount.add(ring);
 
+      const haloMat = new THREE.MeshBasicMaterial({
+        color: haloHex,
+        transparent: true,
+        opacity: 0.0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(goalRadius, goalTubeRadius * 1.48, 16, 48), haloMat);
+      halo.rotation.y = Math.PI / 2;
+      halo.position.y = -(H - goalHeight);
+      mount.add(halo);
+
+      const light = new THREE.PointLight(colorHex, 0, Math.max(2.6, goalRadius * 9));
+      light.position.set(0, -(H - goalHeight), 0);
+      mount.add(light);
+
       grp.add(mount);
-      return { mount, ring };
+      return { mount, ring, halo, light };
     };
 
-    const redG = makeGoal(-goalXOffset, 0xef4444);
-    const blueG = makeGoal(+goalXOffset, 0x3b82f6);
+    const redG = makeGoal(-goalXOffset, 0xef4444, 0xff5252);
+    const blueG = makeGoal(+goalXOffset, 0x3b82f6, 0x38bdf8);
     this.redGoalGroup = redG.mount;
     this.redGoalRing = redG.ring;
     this.blueGoalGroup = blueG.mount;
     this.blueGoalRing = blueG.ring;
+    this.goalGlow = {
+      red: { ring: redG.ring, halo: redG.halo, light: redG.light, timer: 0 },
+      blue: { ring: blueG.ring, halo: blueG.halo, light: blueG.light, timer: 0 },
+    };
 
     // 地面起始區 3-2-1 倒數起飛光柱
     const startMargin = Math.min(0.85, Math.max(0.45, (L * 0.5 - goalXOffset) * 0.55));
@@ -554,6 +577,15 @@ export class ArenaRenderer {
     );
     arrow.rotation.x = -Math.PI / 2;
     group.add(arrow);
+
+    const dropGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, 1, 0),
+    ]);
+    const dropMat = new THREE.LineBasicMaterial({ color: 0x16a34a, transparent: true, opacity: 0.45 });
+    const dropLine = new THREE.Line(dropGeo, dropMat);
+    group.add(dropLine);
+    this.floorDropLine = dropLine;
 
     group.position.set(0, 0.015, 0);
     group.visible = false;
@@ -862,10 +894,36 @@ export class ArenaRenderer {
   spawnGoalCelebration(team) {
     this._goalCelebrateTimer = 2.4;
     this._goalCelebrateTeam = team;
+    // 紅隊進球穿過藍方球環 (+goalXOffset)；藍隊進球穿過紅方球環 (-goalXOffset)，依球環本色發光
+    const scoredGoalSide = team === "red" ? "blue" : "red";
+    if (this.goalGlow[scoredGoalSide]) {
+      this.goalGlow[scoredGoalSide].timer = 0.8;
+    }
+
     const count = this.lowPowerMode ? 16 : 42;
     const gx = team === "red" ? this.arena.goalXOffset : -this.arena.goalXOffset;
     const gy = this.arena.goalHeight;
     const palette = team === "red" ? [0xef4444, 0xfacc15, 0xf97316, 0xffffff] : [0x3b82f6, 0x06b6d4, 0xfacc15, 0xffffff];
+    const pulseHex = scoredGoalSide === "blue" ? 0x38bdf8 : 0xff3b3b;
+
+    for (let p = 0; p < 2; p++) {
+      const pMat = new THREE.MeshBasicMaterial({
+        color: pulseHex,
+        transparent: true,
+        opacity: 0.9,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const pMesh = new THREE.Mesh(
+        new THREE.TorusGeometry(this.arena.goalRadius, Math.max(0.015, this.arena.goalTubeRadius * 0.32), 10, 36),
+        pMat
+      );
+      pMesh.rotation.y = Math.PI / 2;
+      pMesh.position.set(gx, gy, 0);
+      pMesh.visible = p === 0;
+      this.scene.add(pMesh);
+      this.goalPulseRings.push({ mesh: pMesh, mat: pMat, age: p === 0 ? 0 : -0.14 });
+    }
 
     for (let i = 0; i < count; i++) {
       const mat = new THREE.MeshBasicMaterial({ color: palette[i % palette.length], side: THREE.DoubleSide });
@@ -891,6 +949,43 @@ export class ArenaRenderer {
       st.angle += st.vel * dt;
       if (grp) {
         grp.rotation.z = st.angle * 0.14;
+      }
+    }
+
+    // 1b. 球環進球發光＋LED 閃爍光暈與擴散光環
+    for (const side of ["red", "blue"]) {
+      const g = this.goalGlow[side];
+      if (!g) continue;
+      if (g.timer > 0) {
+        g.timer = Math.max(0, g.timer - dt);
+        const env = Math.pow(g.timer / 0.8, 0.75);
+        const pulse = 0.68 + 0.32 * Math.sin((0.8 - g.timer) * 22.0);
+        g.ring.material.emissiveIntensity = 0.35 + 2.6 * env * pulse;
+        g.halo.material.opacity = 0.58 * env * pulse;
+        g.halo.scale.setScalar(1.0 + 0.14 * (1 - env) + 0.05 * pulse);
+        g.light.intensity = (this.lowPowerMode ? 1.8 : 4.2) * env * pulse;
+      } else if (g.halo.material.opacity > 0 || g.light.intensity > 0) {
+        g.ring.material.emissiveIntensity = 0.35;
+        g.halo.material.opacity = 0.0;
+        g.halo.scale.setScalar(1.0);
+        g.light.intensity = 0;
+      }
+    }
+
+    for (let i = this.goalPulseRings.length - 1; i >= 0; i--) {
+      const pr = this.goalPulseRings[i];
+      pr.age += dt;
+      if (pr.age < 0) continue;
+      pr.mesh.visible = true;
+      const t = pr.age / 0.55;
+      if (t >= 1.0) {
+        this.scene.remove(pr.mesh);
+        pr.mesh.geometry.dispose();
+        pr.mat.dispose();
+        this.goalPulseRings.splice(i, 1);
+      } else {
+        pr.mesh.scale.setScalar(1.0 + t * 1.35);
+        pr.mat.opacity = 0.9 * (1.0 - t);
       }
     }
 
@@ -1165,6 +1260,9 @@ export class ArenaRenderer {
         this.floorGuide.visible = true;
         this.floorGuide.position.set(targetState.pos[0], 0.015, -targetState.pos[1]);
         this.floorGuide.rotation.y = Math.atan2(targetState.R[1][0], targetState.R[0][0]);
+        if (this.floorDropLine) {
+          this.floorDropLine.scale.y = Math.max(0.05, targetState.pos[2] - 0.015);
+        }
       } else {
         this.floorGuide.visible = false;
       }
@@ -1181,11 +1279,14 @@ export class ArenaRenderer {
     } else if (this.cameraMode === "chase" && targetState) {
       const pThree = enuToThreePos(targetState.pos);
       if (this._prevChasePos) {
-        const delta = pThree.clone().sub(this._prevChasePos);
+        const followAlpha = 1.0 - Math.exp(-10.0 * dtRender);
+        const delta = pThree.clone().sub(this._prevChasePos).multiplyScalar(followAlpha);
         this.camera.position.add(delta);
         this.orbit.target.add(delta);
+        this._prevChasePos.add(delta);
+      } else {
+        this._prevChasePos = pThree.clone();
       }
-      this._prevChasePos = pThree.clone();
     }
     this.orbit.update();
     if (this.camera.position.y < 0.32) {

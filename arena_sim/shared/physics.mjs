@@ -227,24 +227,37 @@ export class Quadrotor6DoF {
 
     const R = this.R;
     const invM = 1.0 / this.m;
-    const drag = this.p.drag_coeff;
+    const ballR = this.p.ballRadius || 0.1;
+    const cLin = Math.max(this.p.drag_coeff, this.m * 0.58);
+    const cQuad = 0.5 * 1.225 * 0.42 * Math.PI * ballR * ballR;
     const vRelX = this.vel[0] - (windVelWorld[0] || 0);
     const vRelY = this.vel[1] - (windVelWorld[1] || 0);
     const vRelZ = this.vel[2] - (windVelWorld[2] || 0);
-    const ax = (R[0][2] * thrust - drag * vRelX) * invM;
-    const ay = (R[1][2] * thrust - drag * vRelY) * invM;
-    const az = (R[2][2] * thrust - drag * vRelZ) * invM - this.g;
+    const vRelMag = Math.hypot(vRelX, vRelY, vRelZ);
+    const dragFactor = cLin + cQuad * vRelMag;
+
+    // 近地效應 (Ground Effect)：離地 1~3.5 球半徑內有真實氣墊托力
+    let effThrust = thrust;
+    if (this.pos[2] < 3.5 * ballR) {
+      const geRatio = Math.max(0, 1.0 - Math.max(0, this.pos[2] - ballR) / (2.5 * ballR));
+      effThrust = thrust * (1.0 + 0.12 * geRatio * geRatio);
+    }
+
+    const ax = (R[0][2] * effThrust - dragFactor * vRelX) * invM;
+    const ay = (R[1][2] * effThrust - dragFactor * vRelY) * invM;
+    const az = (R[2][2] * effThrust - dragFactor * vRelZ) * invM - this.g;
 
     const [wx, wy, wz] = this.omega;
     const [Ix, Iy, Iz] = this.I;
-    // w x (I * w)
+    // w x (I * w) + 球籠旋轉空氣阻尼
     const cx = wy * (Iz * wz) - wz * (Iy * wy);
     const cy = wz * (Ix * wx) - wx * (Iz * wz);
     const cz = wx * (Iy * wy) - wy * (Ix * wx);
+    const rotDamp = 0.65;
 
-    const oxDot = (tx + distTorque[0] - cx) * this.I_inv[0];
-    const oyDot = (ty + distTorque[1] - cy) * this.I_inv[1];
-    const ozDot = (tz + distTorque[2] - cz) * this.I_inv[2];
+    const oxDot = (tx + distTorque[0] - cx - rotDamp * Ix * wx) * this.I_inv[0];
+    const oyDot = (ty + distTorque[1] - cy - rotDamp * Iy * wy) * this.I_inv[1];
+    const ozDot = (tz + distTorque[2] - cz - rotDamp * Iz * wz) * this.I_inv[2];
 
     this.vel[0] += ax * dt;
     this.vel[1] += ay * dt;
@@ -284,20 +297,106 @@ export class Quadrotor6DoF {
 
 // ---------------- 3D 剛體球籠 / 護網 / 球門框碰撞 ----------------
 
-function applyEccentricTorqueImpulse(quad, rWorld, impulseWorld) {
-  // tau_imp = r x J (世界座標) → 轉入機體座標，依主軸慣量轉換成 Δω
+function applyEccentricTorqueImpulse(quad, rWorld, impulseWorld, maxDeltaOmega = 18.0) {
+  // tau_imp = r x J (世界座標) → 轉入機體座標，依主軸慣量轉換成 Δω（含上限鉗位防剛體瞬間暴衝）
   const tauWorld = [
     rWorld[1] * impulseWorld[2] - rWorld[2] * impulseWorld[1],
     rWorld[2] * impulseWorld[0] - rWorld[0] * impulseWorld[2],
     rWorld[0] * impulseWorld[1] - rWorld[1] * impulseWorld[0],
   ];
   const tauBody = mat3TransposeMulVec(quad.R, tauWorld);
-  quad.omega[0] += tauBody[0] * quad.I_inv[0];
-  quad.omega[1] += tauBody[1] * quad.I_inv[1];
-  quad.omega[2] += tauBody[2] * quad.I_inv[2];
+  let dwx = tauBody[0] * quad.I_inv[0];
+  let dwy = tauBody[1] * quad.I_inv[1];
+  let dwz = tauBody[2] * quad.I_inv[2];
+  const mag = Math.hypot(dwx, dwy, dwz);
+  if (maxDeltaOmega > 0 && mag > maxDeltaOmega) {
+    const sc = maxDeltaOmega / mag;
+    dwx *= sc;
+    dwy *= sc;
+    dwz *= sc;
+  }
+  quad.omega[0] += dwx;
+  quad.omega[1] += dwy;
+  quad.omega[2] += dwz;
 }
 
-function resolveStaticBoundaryCollision(drone, nx, ny, nz, penetration, restitution, friction, onEvent) {
+function resolveSoftNetCollision(drone, nx, ny, nz, penetration, dt, onEvent) {
+  const q = drone.quad;
+  const r = drone.radius;
+  const maxPocket = Math.min(0.14, r * 1.15);
+  const vnPre = q.vel[0] * nx + q.vel[1] * ny + q.vel[2] * nz;
+
+  if (onEvent && vnPre < -0.55 && (drone._netEventCooldown ?? 0) <= 0) {
+    drone._netEventCooldown = 0.18;
+    onEvent({
+      type: "net",
+      droneId: drone.id,
+      otherId: null,
+      pos: [...q.pos],
+      relSpeed: -vnPre,
+    });
+  }
+
+  // 張緊尼龍護網：壓縮吸能高、回彈遲滯強（如真實球網兜住卸力，不會像鋼板彈飛）
+  const kNet = 190.0;
+  const rawSpring = kNet * penetration * (1.0 + 4.0 * penetration);
+  const aSpring = vnPre < 0 ? rawSpring : rawSpring * 0.35;
+  const dvSpring = aSpring * dt;
+  q.vel[0] += nx * dvSpring;
+  q.vel[1] += ny * dvSpring;
+  q.vel[2] += nz * dvSpring;
+
+  const vnAfter = q.vel[0] * nx + q.vel[1] * ny + q.vel[2] * nz;
+  if (vnAfter < 0) {
+    const dampStop = Math.min(-vnAfter * 0.95, -36.0 * vnAfter * dt);
+    q.vel[0] += nx * dampStop;
+    q.vel[1] += ny * dampStop;
+    q.vel[2] += nz * dampStop;
+  } else if (vnAfter > 0.05) {
+    const dampOut = Math.min(vnAfter * 0.5, 10.0 * vnAfter * dt);
+    q.vel[0] -= nx * dampOut;
+    q.vel[1] -= ny * dampOut;
+    q.vel[2] -= nz * dampOut;
+  }
+
+  // 網格切向摩擦煞停＋極溫和包覆角動量擾動
+  const vnCur = q.vel[0] * nx + q.vel[1] * ny + q.vel[2] * nz;
+  const vtx = q.vel[0] - vnCur * nx;
+  const vty = q.vel[1] - vnCur * ny;
+  const vtz = q.vel[2] - vnCur * nz;
+  const tangScale = Math.max(0, 1.0 - 12.0 * dt);
+  const dvtx = vtx * (tangScale - 1.0);
+  const dvty = vty * (tangScale - 1.0);
+  const dvtz = vtz * (tangScale - 1.0);
+  q.vel[0] = vnCur * nx + vtx * tangScale;
+  q.vel[1] = vnCur * ny + vty * tangScale;
+  q.vel[2] = vnCur * nz + vtz * tangScale;
+
+  if (Math.hypot(dvtx, dvty, dvtz) > 1e-5) {
+    applyEccentricTorqueImpulse(
+      q,
+      [-nx * r * 0.08, -ny * r * 0.08, -nz * r * 0.08],
+      [dvtx * q.m, dvty * q.m, dvtz * q.m],
+      3.0
+    );
+  }
+
+  if (penetration > maxPocket) {
+    const excess = penetration - maxPocket;
+    q.pos[0] += nx * excess;
+    q.pos[1] += ny * excess;
+    q.pos[2] += nz * excess;
+    const vnHard = q.vel[0] * nx + q.vel[1] * ny + q.vel[2] * nz;
+    if (vnHard < 0) {
+      const dvHard = -(1.0 + 0.14) * vnHard;
+      q.vel[0] += nx * dvHard;
+      q.vel[1] += ny * dvHard;
+      q.vel[2] += nz * dvHard;
+    }
+  }
+}
+
+function resolveStaticBoundaryCollision(drone, nx, ny, nz, penetration, restitution, friction, onEvent, maxDeltaOmega = 5.0) {
   const q = drone.quad;
   q.pos[0] += nx * penetration;
   q.pos[1] += ny * penetration;
@@ -324,7 +423,7 @@ function resolveStaticBoundaryCollision(drone, nx, ny, nz, penetration, restitut
     q.vel[2] += jVec[2] / q.m;
     // 接觸點在球心 -n * R 處
     const r = drone.radius;
-    applyEccentricTorqueImpulse(q, [-nx * r, -ny * r, -nz * r], jVec);
+    applyEccentricTorqueImpulse(q, [-nx * r, -ny * r, -nz * r], jVec, maxDeltaOmega);
   }
 
   if (onEvent && -vn > 0.45) {
@@ -367,7 +466,7 @@ function resolveGoalSuspensionPostCollision(drone, goalX, arena, onEvent) {
   const vn = q.vel[0] * nx + q.vel[1] * ny + q.vel[2] * nz;
   if (vn >= 0) return;
 
-  const e = 0.58;
+  const e = 0.45;
   const jn = -(1.0 + e) * vn * q.m;
   q.vel[0] += (jn * nx) / q.m;
   q.vel[1] += (jn * ny) / q.m;
@@ -378,13 +477,13 @@ function resolveGoalSuspensionPostCollision(drone, goalX, arena, onEvent) {
   const vtz = q.vel[2] - vn * nz;
   const vtMag = Math.hypot(vtx, vty, vtz);
   if (vtMag > 1e-4) {
-    const jt = Math.min(0.3 * jn, q.m * vtMag * 0.45);
+    const jt = Math.min(0.22 * jn, q.m * vtMag * 0.45);
     const jVec = [-(vtx / vtMag) * jt, -(vty / vtMag) * jt, -(vtz / vtMag) * jt];
     q.vel[0] += jVec[0] / q.m;
     q.vel[1] += jVec[1] / q.m;
     q.vel[2] += jVec[2] / q.m;
     const r = drone.radius;
-    applyEccentricTorqueImpulse(q, [-nx * r, -ny * r, -nz * r], jVec);
+    applyEccentricTorqueImpulse(q, [-nx * r, -ny * r, -nz * r], jVec, 6.5);
   }
 
   if (onEvent && -vn > 0.35) {
@@ -434,7 +533,7 @@ function resolveTorusGoalCollision(drone, goalX, arena, onEvent) {
 
     const vn = q.vel[0] * nx + q.vel[1] * ny + q.vel[2] * nz;
     if (vn < 0) {
-      const e = 0.62;
+      const e = 0.45;
       const jn = -(1.0 + e) * vn * q.m;
       q.vel[0] += (jn * nx) / q.m;
       q.vel[1] += (jn * ny) / q.m;
@@ -445,13 +544,13 @@ function resolveTorusGoalCollision(drone, goalX, arena, onEvent) {
       const vtz = q.vel[2] - vn * nz;
       const vtMag = Math.hypot(vtx, vty, vtz);
       if (vtMag > 1e-4) {
-        const jt = Math.min(0.32 * jn, q.m * vtMag * 0.45);
+        const jt = Math.min(0.22 * jn, q.m * vtMag * 0.45);
         const jVec = [-(vtx / vtMag) * jt, -(vty / vtMag) * jt, -(vtz / vtMag) * jt];
         q.vel[0] += jVec[0] / q.m;
         q.vel[1] += jVec[1] / q.m;
         q.vel[2] += jVec[2] / q.m;
         const r = drone.radius;
-        applyEccentricTorqueImpulse(q, [-nx * r, -ny * r, -nz * r], jVec);
+        applyEccentricTorqueImpulse(q, [-nx * r, -ny * r, -nz * r], jVec, 6.5);
       }
 
       if (onEvent && -vn > 0.4) {
@@ -469,10 +568,15 @@ function resolveTorusGoalCollision(drone, goalX, arena, onEvent) {
   resolveGoalSuspensionPostCollision(drone, goalX, arena, onEvent);
 }
 
-export function resolveArenaCollisions(drones, arena, onCollision) {
+export function resolveArenaCollisions(drones, arena, onCollision, dt = 0.001) {
   const active = drones.filter((d) => d.enabled);
   const halfL = arena.length * 0.5;
   const halfW = arena.width * 0.5;
+  for (const d of active) {
+    if ((d._netEventCooldown ?? 0) > 0) {
+      d._netEventCooldown = Math.max(0, d._netEventCooldown - dt);
+    }
+  }
 
   // 1. 球機對撞（動量守恆 + 切向偏心角速度衝量）
   for (let i = 0; i < active.length; i++) {
@@ -513,7 +617,7 @@ export function resolveArenaCollisions(drones, arena, onCollision) {
       const velAlongNormal = rvx * nx + rvy * ny + rvz * nz;
       if (velAlongNormal > 0) continue;
 
-      const restitution = 0.72;
+      const restitution = 0.56;
       const jn = (-(1.0 + restitution) * velAlongNormal) / invMSum;
       const impX = jn * nx;
       const impY = jn * ny;
@@ -550,7 +654,7 @@ export function resolveArenaCollisions(drones, arena, onCollision) {
       const tMag = Math.hypot(tx, ty, tz);
 
       // 即使純正面碰撞，真實球籠肋條不對稱亦會誘發微量偏心擾動
-      const mu = 0.35;
+      const mu = 0.25;
       let jVecB = [0, 0, 0];
       if (tMag > 1e-4) {
         const jt = Math.min(mu * jn, tMag / invMSum);
@@ -563,22 +667,24 @@ export function resolveArenaCollisions(drones, arena, onCollision) {
         qa.vel[2] -= jVecB[2] * invMa;
       }
 
-      // 依接觸法線偏移（依球徑等比例縮放 ~ 0.25 R）與切向摩擦共同作用力矩
-      const cageOffsetA = 0.25 * a.radius;
-      const cageOffsetB = 0.25 * b.radius;
+      // 依接觸法線偏移（依球徑等比例縮放 ~ 0.18 R）與切向摩擦共同作用力矩
+      const cageOffsetA = 0.18 * a.radius;
+      const cageOffsetB = 0.18 * b.radius;
       const normalImpB = [impX, impY, impZ];
       const effRb = [rb[0], rb[1], rb[2] + cageOffsetB];
       const effRa = [ra[0], ra[1], ra[2] - cageOffsetA];
-      applyEccentricTorqueImpulse(qb, effRb, [
-        normalImpB[0] + jVecB[0],
-        normalImpB[1] + jVecB[1],
-        normalImpB[2] + jVecB[2],
-      ]);
-      applyEccentricTorqueImpulse(qa, effRa, [
-        -(normalImpB[0] + jVecB[0]),
-        -(normalImpB[1] + jVecB[1]),
-        -(normalImpB[2] + jVecB[2]),
-      ]);
+      applyEccentricTorqueImpulse(
+        qb,
+        effRb,
+        [normalImpB[0] + jVecB[0], normalImpB[1] + jVecB[1], normalImpB[2] + jVecB[2]],
+        14.0
+      );
+      applyEccentricTorqueImpulse(
+        qa,
+        effRa,
+        [-(normalImpB[0] + jVecB[0]), -(normalImpB[1] + jVecB[1]), -(normalImpB[2] + jVecB[2])],
+        14.0
+      );
 
       const relSpeed = -velAlongNormal;
       if (onCollision && relSpeed > 0.35) {
@@ -598,26 +704,26 @@ export function resolveArenaCollisions(drones, arena, onCollision) {
     }
   }
 
-  // 2. 護網牆面、地板、天花板與兩個 60cm 球門框
+  // 2. 護網牆面、地板、天網與球門框
   for (const d of active) {
     const q = d.quad;
     const r = d.radius;
     if (q.pos[0] - r < -halfL) {
-      resolveStaticBoundaryCollision(d, 1, 0, 0, -halfL - (q.pos[0] - r), 0.35, 0.28, onCollision);
+      resolveSoftNetCollision(d, 1, 0, 0, -halfL - (q.pos[0] - r), dt, onCollision);
     } else if (q.pos[0] + r > halfL) {
-      resolveStaticBoundaryCollision(d, -1, 0, 0, q.pos[0] + r - halfL, 0.35, 0.28, onCollision);
+      resolveSoftNetCollision(d, -1, 0, 0, q.pos[0] + r - halfL, dt, onCollision);
     }
 
     if (q.pos[1] - r < -halfW) {
-      resolveStaticBoundaryCollision(d, 0, 1, 0, -halfW - (q.pos[1] - r), 0.35, 0.28, onCollision);
+      resolveSoftNetCollision(d, 0, 1, 0, -halfW - (q.pos[1] - r), dt, onCollision);
     } else if (q.pos[1] + r > halfW) {
-      resolveStaticBoundaryCollision(d, 0, -1, 0, q.pos[1] + r - halfW, 0.35, 0.28, onCollision);
+      resolveSoftNetCollision(d, 0, -1, 0, q.pos[1] + r - halfW, dt, onCollision);
     }
 
     if (q.pos[2] - r < 0) {
-      resolveStaticBoundaryCollision(d, 0, 0, 1, r - q.pos[2], 0.25, 0.4, onCollision);
+      resolveStaticBoundaryCollision(d, 0, 0, 1, r - q.pos[2], 0.14, 0.3, onCollision, 5.0);
     } else if (q.pos[2] + r > arena.height) {
-      resolveStaticBoundaryCollision(d, 0, 0, -1, q.pos[2] + r - arena.height, 0.3, 0.25, onCollision);
+      resolveSoftNetCollision(d, 0, 0, -1, q.pos[2] + r - arena.height, dt, onCollision);
     }
 
     resolveTorusGoalCollision(d, -arena.goalXOffset, arena, onCollision);

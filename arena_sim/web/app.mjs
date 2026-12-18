@@ -72,6 +72,8 @@ const wizardConfig = {
   throttleMode: "alt_hold",
   flightMode: "angle",
   stickLayout: "mode2",
+  feelPreset: "standard",
+  controlRef: "nose",
   ruleMode: "practice", // 'practice' | 'match3x3' | 'match1x1'
   playerSlot: "R1",
   slots: [],
@@ -82,6 +84,8 @@ const renderer = new ArenaRenderer($("viewport3d"), ARENA);
 const pilotInput = new PilotInput();
 const audio = new GameAudio();
 wizardConfig.stickLayout = pilotInput.stickLayout;
+wizardConfig.feelPreset = pilotInput.feelPreset;
+wizardConfig.controlRef = pilotInput.controlRef;
 
 // 首次互動解鎖音效並為所有按鈕提供現代遊戲清脆點擊音
 window.addEventListener("pointerdown", () => audio.unlock(), { once: true });
@@ -357,6 +361,8 @@ function loadSavedConfig() {
       pilotInput.setStickLayout(wizardConfig.stickLayout);
       pilotInput.setThrottleMode(wizardConfig.throttleMode);
       pilotInput.setFlightMode(wizardConfig.flightMode);
+      if (wizardConfig.feelPreset) pilotInput.setFeelPreset(wizardConfig.feelPreset);
+      if (wizardConfig.controlRef) pilotInput.setControlRef(wizardConfig.controlRef);
       rebuildWizardSlots();
       return true;
     }
@@ -548,6 +554,8 @@ function renderStep3DronesAndControls() {
   $("wizLayoutGrid")
     .querySelectorAll("button[data-layout]")
     .forEach((b) => b.classList.toggle("active", b.dataset.layout === wizardConfig.stickLayout));
+  if ($("wizFeelPreset")) $("wizFeelPreset").value = wizardConfig.feelPreset || "standard";
+  if ($("wizControlRef")) $("wizControlRef").value = wizardConfig.controlRef || "nose";
 }
 
 $("wizDroneGrid").addEventListener("click", (e) => {
@@ -583,6 +591,12 @@ $("wizLayoutGrid").addEventListener("click", (e) => {
   wizardConfig.stickLayout = btn.dataset.layout;
   pilotInput.setStickLayout(wizardConfig.stickLayout);
   renderStep3DronesAndControls();
+});
+$("wizFeelPreset").addEventListener("change", (e) => {
+  wizardConfig.feelPreset = pilotInput.setFeelPreset(e.target.value);
+});
+$("wizControlRef").addEventListener("change", (e) => {
+  wizardConfig.controlRef = pilotInput.setControlRef(e.target.value);
 });
 
 // 步驟 4 確認規則與各機編制
@@ -689,6 +703,8 @@ function launchArenaFromWizard() {
   pilotInput.setStickLayout(wizardConfig.stickLayout);
   pilotInput.setThrottleMode(wizardConfig.throttleMode);
   pilotInput.setFlightMode(wizardConfig.flightMode);
+  pilotInput.setFeelPreset(wizardConfig.feelPreset);
+  pilotInput.setControlRef(wizardConfig.controlRef);
   $("btnFlightMode").textContent =
     pilotInput.flightMode === "angle" ? "Angle 自穩 (M)" : "Acro 手動 (M)";
 
@@ -943,6 +959,8 @@ function syncSettingsControlsUI() {
   $("setThrottleMode").value = pilotInput.throttleMode;
   $("setFlightMode").value = pilotInput.flightMode;
   $("setStickLayout").value = pilotInput.stickLayout;
+  if ($("setFeelPreset")) $("setFeelPreset").value = pilotInput.feelPreset;
+  if ($("setControlRef")) $("setControlRef").value = pilotInput.controlRef;
   if ($("setTouchLayout")) $("setTouchLayout").value = currentTouchLayout;
   $("chkOrientAssist").checked = orientAssistOn;
   $("chkShowVirtualSticks").checked = !$("virtualSticksHud").classList.contains("hidden");
@@ -1006,6 +1024,14 @@ $("setStickLayout").addEventListener("change", (e) => {
 
 $("setTouchLayout").addEventListener("change", (e) => {
   applyTouchLayout(e.target.value);
+});
+
+$("setFeelPreset").addEventListener("change", (e) => {
+  wizardConfig.feelPreset = pilotInput.setFeelPreset(e.target.value);
+});
+
+$("setControlRef").addEventListener("change", (e) => {
+  wizardConfig.controlRef = pilotInput.setControlRef(e.target.value);
 });
 
 $("chkOrientAssist").addEventListener("change", (e) => {
@@ -2001,7 +2027,7 @@ function handleArenaAudioAndFx(snap, targetDrone) {
     banner.className = "goal-banner red";
     $("goalBannerTitle").textContent = "GOAL!! 紅隊得分！";
     $("goalBannerSub").textContent = snap.lastEvent?.text || "全隊請迅速退回中線重置！";
-    fxTracker.goalBannerUntil = performance.now() + 2200;
+    fxTracker.goalBannerUntil = performance.now() + 1500;
   } else if (snap.score.blue > fxTracker.blueScore) {
     fxTracker.blueScore = snap.score.blue;
     audio.playGoalHorn();
@@ -2010,7 +2036,7 @@ function handleArenaAudioAndFx(snap, targetDrone) {
     banner.className = "goal-banner blue";
     $("goalBannerTitle").textContent = "GOAL!! 藍隊得分！";
     $("goalBannerSub").textContent = snap.lastEvent?.text || "全隊請迅速退回中線重置！";
-    fxTracker.goalBannerUntil = performance.now() + 2200;
+    fxTracker.goalBannerUntil = performance.now() + 1500;
   }
 
   if (fxTracker.goalBannerUntil > 0 && performance.now() > fxTracker.goalBannerUntil) {

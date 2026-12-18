@@ -6,6 +6,50 @@
 
 import { eulerToQuat, quatToRotMat } from "./physics.mjs";
 
+const DEG2RAD = Math.PI / 180.0;
+
+export const FEEL_PROFILES = {
+  gentle: {
+    id: "gentle",
+    label: "溫和新手練習",
+    maxTiltDeg: 34,
+    maxYawDeg: 180,
+    tiltExpo: 0.32,
+    yawExpo: 0.35,
+    thrExpo: 0.35,
+    climbRate: 2.2,
+    acroDeg: 460,
+  },
+  standard: {
+    id: "standard",
+    label: "標準真實比賽",
+    maxTiltDeg: 46,
+    maxYawDeg: 250,
+    tiltExpo: 0.24,
+    yawExpo: 0.26,
+    thrExpo: 0.25,
+    climbRate: 3.0,
+    acroDeg: 620,
+  },
+  race: {
+    id: "race",
+    label: "競技高敏",
+    maxTiltDeg: 58,
+    maxYawDeg: 360,
+    tiltExpo: 0.15,
+    yawExpo: 0.18,
+    thrExpo: 0.15,
+    climbRate: 4.0,
+    acroDeg: 780,
+  },
+};
+
+export function applyRcExpo(x, expo = 0.42) {
+  const v = Math.max(-1.0, Math.min(1.0, Number(x) || 0));
+  const e = Math.max(0.0, Math.min(0.9, Number(expo) || 0));
+  return v * (1.0 - e) + v * v * v * e;
+}
+
 export class LowPass {
   constructor(cutoffHz, dt, init = null) {
     const rc = 1.0 / (2.0 * Math.PI * cutoffHz);
@@ -194,7 +238,7 @@ export class FlightController {
   altitudeLoop(zRef, z, vz, R) {
     const e = zRef - z;
     this.altI = Math.max(-2.0, Math.min(2.0, this.altI + e * this.dt));
-    const accCmd = this.alt.kp * e + this.alt.ki * this.altI - this.alt.kd * vz;
+    const accCmd = this.alt.kp * e + this.alt.ki * this.altI - this.alt.kd * 1.15 * vz;
     const tiltComp = Math.max(R[2][2], 0.3);
     const thrust = (this.qp.mass * (this.qp.gravity + accCmd)) / tiltComp;
     return Math.max(0.0, Math.min(4.0 * this.qp.motor_max_thrust * 0.92, thrust));
@@ -221,35 +265,47 @@ export class FlightController {
       return { rateSp: [0, 0, 0], thrust: 0.0 };
     }
 
-    const maxTilt = 42.0 * (Math.PI / 180.0);
-    const maxYawRate = 240.0 * (Math.PI / 180.0);
+    const isAi = Boolean(stick.isAi);
+    const profile = FEEL_PROFILES[stick.feelPreset] || FEEL_PROFILES.standard;
+
+    const maxTilt = (isAi ? 42.0 : profile.maxTiltDeg) * DEG2RAD;
+    const maxYawRate = (isAi ? 240.0 : profile.maxYawDeg) * DEG2RAD;
     const minAlt = Math.max(0.2, droneRadius + 0.12);
     const maxAlt = Math.max(minAlt + 0.5, arenaHeight - droneRadius - 0.1);
     const throttleMode = stick.throttleMode || this.throttleMode || "alt_hold";
 
+    const rollCmd = isAi ? stick.roll || 0 : applyRcExpo(stick.roll || 0, profile.tiltExpo);
+    const pitchCmd = isAi ? stick.pitch || 0 : applyRcExpo(stick.pitch || 0, profile.tiltExpo);
+    const yawCmd = isAi ? stick.yaw || 0 : applyRcExpo(stick.yaw || 0, profile.yawExpo);
+    const thrCmd = isAi ? stick.throttle || 0 : applyRcExpo(stick.throttle || 0, profile.thrExpo);
+
     let rateSp;
     if (stick.mode === "acro") {
-      const acroRate = Math.min(this.pid.max_rate, 520.0 * (Math.PI / 180.0));
+      const acroRate = Math.min(this.pid.max_rate, profile.acroDeg * DEG2RAD);
       rateSp = [
-        stick.roll * acroRate,
-        stick.pitch * acroRate,
-        stick.yaw * maxYawRate,
+        rollCmd * acroRate,
+        pitchCmd * acroRate,
+        yawCmd * maxYawRate,
       ];
     } else {
-      // Angle 模式：依目前航向角計算世界目標傾斜方向
-      const rollDes = stick.roll * maxTilt;
-      const pitchDes = stick.pitch * maxTilt;
-      const Rdes = quatToRotMat(eulerToQuat(rollDes, pitchDes, yawAngle));
+      // Angle 模式：依真實機頭制 ('nose') 或場地鎖向輔助 ('arena') 計算世界目標傾斜方向
+      const headingRef =
+        !isAi && stick.controlRef === "arena" && Number.isFinite(opts.teamAttackYaw)
+          ? opts.teamAttackYaw
+          : yawAngle;
+      const rollDes = rollCmd * maxTilt;
+      const pitchDes = pitchCmd * maxTilt;
+      const Rdes = quatToRotMat(eulerToQuat(rollDes, pitchDes, headingRef));
       const zDesWorld = [Rdes[0][2], Rdes[1][2], Rdes[2][2]];
-      rateSp = this.angleLoop(quad.R, zDesWorld, stick.yaw * maxYawRate);
+      rateSp = this.angleLoop(quad.R, zDesWorld, yawCmd * maxYawRate);
     }
 
     let thrust;
     if (throttleMode === "manual") {
       const hoverThrust = this.qp.mass * this.qp.gravity;
       const minThrust = 4.0 * this.qp.motor_min_thrust;
-      const maxThrust = 4.0 * this.qp.motor_max_thrust * 0.92;
-      const tStick = Math.max(-1.0, Math.min(1.0, stick.throttle || 0));
+      const maxThrust = 4.0 * this.qp.motor_max_thrust * 0.94;
+      const tStick = Math.max(-1.0, Math.min(1.0, thrCmd));
       if (tStick >= 0) {
         thrust = hoverThrust + tStick * (maxThrust - hoverThrust);
       } else {
@@ -258,13 +314,13 @@ export class FlightController {
       this.targetAlt = Math.max(minAlt, Math.min(maxAlt, quad.pos[2]));
     } else {
       // 高度輔助：依油門桿微調目標高度（更貼近場邊 LOS 練習操控感）
-      const climbRate = 2.6;
+      const climbRate = isAi ? 2.6 : profile.climbRate;
       if (typeof stick.targetAlt === "number") {
         this.targetAlt = Math.max(minAlt, Math.min(maxAlt, stick.targetAlt));
       } else {
         this.targetAlt = Math.max(
           minAlt,
-          Math.min(maxAlt, this.targetAlt + (stick.throttle || 0) * climbRate * this.dt)
+          Math.min(maxAlt, this.targetAlt + thrCmd * climbRate * this.dt)
         );
       }
       thrust = this.altitudeLoop(this.targetAlt, quad.pos[2], quad.vel[2], quad.R);

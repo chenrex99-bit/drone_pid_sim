@@ -221,6 +221,23 @@
               <button class="btn" data-layout="mode1">日本手 Mode 1</button>
             </div>
           </div>
+          <div class="section-card alt">
+            <label>
+              <span class="muted">操控手感靈敏度（RC Expo 曲線）</span>
+              <select id="wizFeelPreset" style="margin-top:4px">
+                <option value="standard">標準室內比賽（46° 傾角 · 推薦）</option>
+                <option value="gentle">溫和新手練習（34° 傾角 · 穩定好控）</option>
+                <option value="race">競技高敏（58° 職業賽場 · 極速衝刺）</option>
+              </select>
+            </label>
+            <label style="margin-top:4px">
+              <span class="muted">方向參考模式</span>
+              <select id="wizControlRef" style="margin-top:4px">
+                <option value="nose">真實機頭制（比賽標準：依機頭朝向移動）</option>
+                <option value="arena">場地鎖向輔助（無頭模式：永遠依球門前後左右推）</option>
+              </select>
+            </label>
+          </div>
         </div>
       </div>
 
@@ -779,6 +796,21 @@
             <select id="setStickLayout" style="width:240px">
               <option value="mode2">Mode 2 美國手（左油門 / 右俯仰滾轉）</option>
               <option value="mode1">Mode 1 日本手（右油門 / 左俯仰偏航）</option>
+            </select>
+          </label>
+          <label class="row-between">
+            <span>操控手感靈敏度 (RC Expo)</span>
+            <select id="setFeelPreset" style="width:240px">
+              <option value="standard">標準室內比賽（46° 傾角 · 推薦）</option>
+              <option value="gentle">溫和新手練習（34° 傾角 · 穩定好控）</option>
+              <option value="race">競技高敏（58° 職業賽場 · 極速衝刺）</option>
+            </select>
+          </label>
+          <label class="row-between">
+            <span>方向參考模式</span>
+            <select id="setControlRef" style="width:240px">
+              <option value="nose">真實機頭制（比賽標準：依機頭前進）</option>
+              <option value="arena">場地鎖向輔助（防迷向：依場地前後左右推）</option>
             </select>
           </label>
           <label class="row-between">

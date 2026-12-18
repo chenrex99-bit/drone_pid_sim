@@ -190,6 +190,7 @@ export class TacticalAI {
       mode: "angle",
       throttleMode: "alt_hold",
       targetAlt: targetPos[2],
+      isAi: true,
     };
   }
 }

@@ -239,6 +239,7 @@ export class ArenaMatchEngine {
       const { rateSp, thrust } = d.controller.computeSetpointFromStick(stick, d.quad, yawAngle, {
         arenaHeight: this.arena.height,
         droneRadius: d.radius,
+        teamAttackYaw: d.team === "blue" ? Math.PI : 0,
         locked,
       });
       d.lastRateSp = rateSp;
@@ -280,7 +281,7 @@ export class ArenaMatchEngine {
       }
       this.recentCollisions.push({ ...evt, t });
       if (this.recentCollisions.length > 24) this.recentCollisions.shift();
-    });
+    }, dt);
 
     this.rules.step(this.drones, dt, this.telemetry);
 
