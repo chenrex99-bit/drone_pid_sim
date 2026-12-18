@@ -121,11 +121,17 @@ export function renderRulesDiagramSvg() {
 
 export function updateVirtualSticksDom(els, stick, layout = "mode2", droneSnap = null) {
   if (!els) return;
-  const maxPx = 28;
-  const lx = Math.max(-1, Math.min(1, stick.leftX || 0)) * maxPx;
-  const ly = Math.max(-1, Math.min(1, stick.leftY || 0)) * -maxPx;
-  const rx = Math.max(-1, Math.min(1, stick.rightX || 0)) * maxPx;
-  const ry = Math.max(-1, Math.min(1, stick.rightY || 0)) * -maxPx;
+  const calcMax = (knob) => {
+    const pad = knob?.parentElement;
+    if (!pad || !pad.clientWidth) return 28;
+    return Math.max(22, (pad.clientWidth - (knob.clientWidth || 20)) * 0.5 - 4);
+  };
+  const maxLeft = calcMax(els.leftKnob);
+  const maxRight = calcMax(els.rightKnob);
+  const lx = Math.max(-1, Math.min(1, stick.leftX || 0)) * maxLeft;
+  const ly = Math.max(-1, Math.min(1, stick.leftY || 0)) * -maxLeft;
+  const rx = Math.max(-1, Math.min(1, stick.rightX || 0)) * maxRight;
+  const ry = Math.max(-1, Math.min(1, stick.rightY || 0)) * -maxRight;
 
   if (els.leftKnob) {
     els.leftKnob.style.transform = `translate(${lx.toFixed(1)}px, ${ly.toFixed(1)}px)`;
@@ -134,10 +140,10 @@ export function updateVirtualSticksDom(els, stick, layout = "mode2", droneSnap =
     els.rightKnob.style.transform = `translate(${rx.toFixed(1)}px, ${ry.toFixed(1)}px)`;
   }
   if (els.leftLabel) {
-    els.leftLabel.textContent = layout === "mode1" ? "左桿：俯仰 / 偏航 (日本手)" : "左桿：油門 / 偏航 (美國手)";
+    els.leftLabel.textContent = layout === "mode1" ? "左桿：俯仰 / 偏航" : "左桿：油門 / 偏航";
   }
   if (els.rightLabel) {
-    els.rightLabel.textContent = layout === "mode1" ? "右桿：油門 / 滾轉 (日本手)" : "右桿：俯仰 / 滾轉 (美國手)";
+    els.rightLabel.textContent = layout === "mode1" ? "右桿：油門 / 滾轉" : "右桿：俯仰 / 滾轉";
   }
   if (els.armBadge) {
     if (!droneSnap) {

@@ -2,7 +2,10 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>無人機足球 3D 模擬器 2.0 · 金門大學電機系專題平台</title>
   <link rel="stylesheet" href="./styles.css" />
   <script type="importmap">
@@ -452,9 +455,24 @@
 
       <div class="row-flex hud-glass">
         <button class="btn sm" id="btnCamera">視角：球網正後方 (C)</button>
+        <button class="btn sm" id="btnResetCam" title="重設視角 (V)">↺ 歸位</button>
         <button class="btn sm" id="btnFlightMode">Angle 自穩 (M)</button>
         <button class="btn sm" id="btnToggleDrawer">📊 調參與數據</button>
+        <button class="btn sm" id="btnArenaFullscreen" title="切換全螢幕與橫向模式">⛶ 全螢幕</button>
         <button class="btn sm primary" id="btnArenaSettings">⚙ Setting</button>
+      </div>
+    </div>
+
+    <!-- Mobile Portrait Rotate Prompt (Dismissible) -->
+    <div id="mobileRotateOverlay" class="rotate-overlay hidden">
+      <div class="rotate-card">
+        <div class="rotate-icon">📱↻</div>
+        <strong>建議橫向握持手機操作</strong>
+        <p class="muted">橫向模式可提供左右雙拇指虛擬搖桿與完整 3D 球場視野。</p>
+        <div class="row-flex" style="justify-content:center">
+          <button class="btn primary sm" id="btnRotateFullscreen">⛶ 嘗試全螢幕橫向</button>
+          <button class="btn sm" id="btnRotateDismiss">先用直向繼續</button>
+        </div>
       </div>
     </div>
 
@@ -504,24 +522,24 @@
 
     <!-- Bottom HUD: Status Chips + Virtual Dual Sticks -->
     <div class="arena-bottom-hud">
-      <div class="row-flex" style="flex-direction:column; align-items:flex-start; gap:6px">
+      <div class="row-flex arena-status-stack" style="flex-direction:column; align-items:flex-start; gap:6px">
         <div class="hud-glass" id="hudEventBanner" style="font-size:12.5px; font-weight:700">就緒：🟢綠燈＝機頭、🟣粉紫燈棒＝機尾、🎗️尾端小緞帶＝進攻球 | 滑鼠拖曳視角 (V 歸位)</div>
         <div class="hud-glass mono" id="hudPilotTelemetry" style="font-size:12px; font-weight:700">本機 (R1): 傾角 0.0° | I項 0.0 mN·m</div>
       </div>
 
       <div class="virtual-sticks-hud" id="virtualSticksHud">
-        <div class="row-flex">
+        <div class="row-flex vstick-center-bar">
           <span class="arm-pill ok" id="vStickArmBadge">🔓 已解鎖</span>
           <button class="btn sm amber hidden" id="btnVStickArm">🔓 點擊解鎖 (U)</button>
         </div>
         <div class="sticks-pair">
           <div class="stick-box">
-            <div class="stick-pad"><div class="stick-knob" id="vStickLeftKnob"></div></div>
-            <span class="stick-label" id="vStickLeftLabel">左桿：油門 / 偏航 (美國手)</span>
+            <div class="stick-pad" id="vStickLeftPad"><div class="stick-knob" id="vStickLeftKnob"></div></div>
+            <span class="stick-label" id="vStickLeftLabel">左桿：油門 / 偏航</span>
           </div>
           <div class="stick-box">
-            <div class="stick-pad"><div class="stick-knob" id="vStickRightKnob"></div></div>
-            <span class="stick-label" id="vStickRightLabel">右桿：俯仰 / 滾轉 (美國手)</span>
+            <div class="stick-pad" id="vStickRightPad"><div class="stick-knob" id="vStickRightKnob"></div></div>
+            <span class="stick-label" id="vStickRightLabel">右桿：俯仰 / 滾轉</span>
           </div>
         </div>
       </div>
@@ -766,6 +784,14 @@
           <label class="row-between">
             <span>顯示球頭方向輔助指針＋地面投影 (H)</span>
             <input id="chkOrientAssist" type="checkbox" checked />
+          </label>
+          <label class="row-between">
+            <span>觸控雙搖桿佈局</span>
+            <select id="setTouchLayout" style="width:240px">
+              <option value="auto">📱 自動偵測（手機自動左右雙手搖桿）</option>
+              <option value="mobile">🕹 強制左右雙拇指觸控搖桿（手機／平板橫向）</option>
+              <option value="desktop">🖥 桌面緊湊模式（右下角雙桿）</option>
+            </select>
           </label>
           <label class="row-between">
             <span>顯示畫面底部即時虛擬雙搖桿</span>

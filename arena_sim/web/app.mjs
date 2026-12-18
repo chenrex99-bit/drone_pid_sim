@@ -32,6 +32,7 @@ const $ = (id) => document.getElementById(id);
 const LAST_CONFIG_KEY = "arena_sim_v2_last_config";
 const SKIP_GUIDE_KEY = "arena_sim_v2_skip_guide";
 const COLOR_MODE_KEY = "arena_sim_v2_color_mode";
+const TOUCH_LAYOUT_KEY = "arena_sim_v2_touch_layout";
 
 // ---------------- 畫面路由狀態 ----------------
 const SCREENS = {
@@ -84,6 +85,7 @@ wizardConfig.stickLayout = pilotInput.stickLayout;
 
 // 首次互動解鎖音效並為所有按鈕提供現代遊戲清脆點擊音
 window.addEventListener("pointerdown", () => audio.unlock(), { once: true });
+window.addEventListener("touchstart", () => audio.unlock(), { once: true, passive: true });
 window.addEventListener("keydown", () => audio.unlock(), { once: true });
 document.addEventListener("click", (e) => {
   if (e.target.closest(".btn, .choice-card, .wiz-step-pill")) {
@@ -127,6 +129,45 @@ if (colorModeMedia && colorModeMedia.addEventListener) {
   });
 }
 $("homeColorMode").addEventListener("change", (e) => applyColorMode(e.target.value));
+
+// 手機／觸控雙搖桿佈局管理（auto / mobile / desktop）
+const isTouchCapable = () =>
+  Boolean(
+    (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) ||
+      (navigator.maxTouchPoints || 0) > 0
+  );
+
+let currentTouchLayout = "auto";
+try {
+  currentTouchLayout = localStorage.getItem(TOUCH_LAYOUT_KEY) || "auto";
+} catch {
+  currentTouchLayout = "auto";
+}
+
+function isSplitTouchActive() {
+  if (currentTouchLayout === "mobile") return true;
+  if (currentTouchLayout === "desktop") return false;
+  return isTouchCapable();
+}
+
+function applyTouchLayout(mode) {
+  currentTouchLayout = mode === "mobile" || mode === "desktop" ? mode : "auto";
+  try {
+    localStorage.setItem(TOUCH_LAYOUT_KEY, currentTouchLayout);
+  } catch {
+    // ignore
+  }
+  const split = isSplitTouchActive();
+  document.body.classList.toggle("touch-split-sticks", split);
+  if ($("setTouchLayout")) $("setTouchLayout").value = currentTouchLayout;
+  if ($("hudEventBanner") && currentScreen !== "arena") {
+    $("hudEventBanner").textContent = split
+      ? "就緒：左／右拇指拖曳雙搖桿飛行 · 單指拖曳空白處旋轉視角"
+      : "就緒：🟢綠燈＝機頭、🟣粉紫燈棒＝機尾、🎗️尾端小緞帶＝進攻球 | 滑鼠拖曳視角 (V 歸位)";
+  }
+}
+
+applyTouchLayout(currentTouchLayout);
 
 // 依據實際網址路徑修正 2D 展示與 CSV 下載連結（相容 /arena/ 與 /arena_sim/web/）
 if (location.pathname.startsWith("/arena/") || location.pathname === "/arena") {
@@ -251,10 +292,12 @@ function navigateTo(screen, opts = {}) {
     renderer.setShowcaseMode(false);
     requestAnimationFrame(() => renderer.resize());
   } else {
+    pilotInput.clearTouchSticks();
     $("stageScrim").classList.remove("hidden");
     renderer.setShowcaseMode(true);
     audio.updateMotorHum(0, false, false);
   }
+  updateRotateOverlay();
   if (screen === "multiplayer") {
     connectWebSocket();
   }
@@ -799,7 +842,11 @@ function getOnboardingSteps() {
   const innerCm = Math.round(arena.goalInnerRadius * 200);
   const isMode1 = pilotInput.stickLayout === "mode1";
   const isManual = pilotInput.throttleMode === "manual";
-  const keyHint = isMode1
+  const keyHint = isSplitTouchActive()
+    ? isMode1
+      ? "手機觸控雙桿（日本手）：<strong>左拇指</strong>前後俯仰／左右偏航、<strong>右拇指</strong>油門升降／左右側移；單指滑動畫面空白處可旋轉視角（橫向握持最佳）。"
+      : "手機觸控雙桿（美國手）：<strong>左拇指</strong>油門升降／左右偏航、<strong>右拇指</strong>前後俯仰／左右側移；單指滑動畫面空白處可旋轉視角（橫向握持最佳）。"
+    : isMode1
     ? "左手 <strong>W/S</strong> 前後俯仰、<strong>A/D</strong> 左右轉向；右手 <strong>↑/↓</strong> 油門升降、<strong>←/→</strong> 左右側移。"
     : "左手 <strong>W/S</strong> 油門升降、<strong>A/D</strong> 左右轉向；右手 <strong>↑/↓</strong> 前後俯仰、<strong>←/→</strong> 左右側移。";
   const armHint = isManual
@@ -896,6 +943,7 @@ function syncSettingsControlsUI() {
   $("setThrottleMode").value = pilotInput.throttleMode;
   $("setFlightMode").value = pilotInput.flightMode;
   $("setStickLayout").value = pilotInput.stickLayout;
+  if ($("setTouchLayout")) $("setTouchLayout").value = currentTouchLayout;
   $("chkOrientAssist").checked = orientAssistOn;
   $("chkShowVirtualSticks").checked = !$("virtualSticksHud").classList.contains("hidden");
   $("chkAutoOnboarding").checked = localStorage.getItem(SKIP_GUIDE_KEY) !== "1";
@@ -954,6 +1002,10 @@ $("setStickLayout").addEventListener("change", (e) => {
   const layout = pilotInput.setStickLayout(e.target.value);
   wizardConfig.stickLayout = layout;
   renderGamepadWizardRows();
+});
+
+$("setTouchLayout").addEventListener("change", (e) => {
+  applyTouchLayout(e.target.value);
 });
 
 $("chkOrientAssist").addEventListener("change", (e) => {
@@ -1558,6 +1610,7 @@ function togglePauseModal(forceOpen = null) {
   const open = forceOpen !== null ? forceOpen : modal.classList.contains("hidden");
   modal.classList.toggle("hidden", !open);
   paused = open;
+  if (open) pilotInput.clearTouchSticks();
   $("btnPausePlay").textContent = paused ? "▶ 繼續" : "⏸ 暫停";
 }
 
@@ -1627,6 +1680,128 @@ $("btnEndMatch").addEventListener("click", () => {
 });
 
 $("btnVStickArm").addEventListener("click", () => pilotInput.triggerArm(700));
+
+// ---------------- 手機雙拇指多點觸控搖桿、橫向全螢幕與轉向提示 ----------------
+function bindTouchJoystick(padEl, side) {
+  if (!padEl) return;
+  let activePointerId = null;
+
+  const updateFromEvent = (e) => {
+    const rect = padEl.getBoundingClientRect();
+    const radius = Math.max(24, rect.width * 0.5 - 8);
+    const cx = rect.left + rect.width * 0.5;
+    const cy = rect.top + rect.height * 0.5;
+    let dx = e.clientX - cx;
+    let dy = -(e.clientY - cy); // 上推為正
+    const dist = Math.hypot(dx, dy);
+    if (dist > radius && dist > 0) {
+      dx = (dx / dist) * radius;
+      dy = (dy / dist) * radius;
+    }
+    pilotInput.setTouchStick(side, dx / radius, dy / radius, true);
+  };
+
+  const releasePointer = (e) => {
+    if (activePointerId === null || (e && e.pointerId !== undefined && e.pointerId !== activePointerId)) return;
+    const pid = activePointerId;
+    activePointerId = null;
+    padEl.classList.remove("active");
+    try {
+      if (padEl.hasPointerCapture?.(pid)) padEl.releasePointerCapture(pid);
+    } catch {
+      // ignore
+    }
+    pilotInput.setTouchStick(side, 0, 0, false);
+  };
+
+  padEl.addEventListener("pointerdown", (e) => {
+    if (activePointerId !== null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    audio.unlock();
+    activePointerId = e.pointerId;
+    padEl.classList.add("active");
+    try {
+      padEl.setPointerCapture?.(e.pointerId);
+    } catch {
+      // ignore
+    }
+    updateFromEvent(e);
+  });
+
+  padEl.addEventListener("pointermove", (e) => {
+    if (e.pointerId !== activePointerId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    updateFromEvent(e);
+  });
+
+  padEl.addEventListener("pointerup", releasePointer);
+  padEl.addEventListener("pointercancel", releasePointer);
+  padEl.addEventListener("lostpointercapture", releasePointer);
+}
+
+bindTouchJoystick($("vStickLeftPad"), "left");
+bindTouchJoystick($("vStickRightPad"), "right");
+
+window.addEventListener("blur", () => pilotInput.clearTouchSticks());
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) pilotInput.clearTouchSticks();
+});
+
+let rotateDismissed = false;
+function updateRotateOverlay() {
+  const ov = $("mobileRotateOverlay");
+  if (!ov) return;
+  const isPortraitPhone =
+    currentScreen === "arena" &&
+    !rotateDismissed &&
+    isTouchCapable() &&
+    window.innerHeight > window.innerWidth &&
+    window.innerWidth <= 920;
+  ov.classList.toggle("hidden", !isPortraitPhone);
+}
+
+async function requestLandscapeFullscreen(toggleExit = false) {
+  const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+  try {
+    if (fsEl && toggleExit) {
+      if (document.exitFullscreen) await document.exitFullscreen();
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+    } else if (!fsEl) {
+      const target = document.documentElement;
+      if (target.requestFullscreen) await target.requestFullscreen();
+      else if (target.webkitRequestFullscreen) target.webkitRequestFullscreen();
+    }
+  } catch {
+    // ignore browsers without Fullscreen API
+  }
+  try {
+    if (screen.orientation && screen.orientation.lock) {
+      await screen.orientation.lock("landscape");
+    }
+  } catch {
+    // iOS Safari 與多數桌面瀏覽器不支援強制鎖定方向，靜默略過
+  }
+  setTimeout(() => {
+    renderer.resize();
+    updateRotateOverlay();
+  }, 150);
+}
+
+$("btnResetCam").addEventListener("click", () => renderer.resetCurrentCamera());
+$("btnArenaFullscreen").addEventListener("click", () => requestLandscapeFullscreen(true));
+$("btnRotateFullscreen").addEventListener("click", () => {
+  rotateDismissed = true;
+  updateRotateOverlay();
+  requestLandscapeFullscreen(false);
+});
+$("btnRotateDismiss").addEventListener("click", () => {
+  rotateDismissed = true;
+  updateRotateOverlay();
+});
+window.addEventListener("resize", updateRotateOverlay);
+window.addEventListener("orientationchange", () => setTimeout(updateRotateOverlay, 150));
 
 // ---------------- 視角與快捷鍵 ----------------
 const CAM_ORDER = ["endline", "los", "chase", "orbit"];
@@ -1769,7 +1944,7 @@ function updateHud(snap, stick) {
   $("btnVStickArm").classList.toggle("hidden", !(mine && !mine.armed));
 
   const gp = pilotInput.getConnectedGamepad();
-  $("gamepadStatusBadge").textContent = gp ? `🎮 ${gp.id.slice(0, 18)}` : "⌨ 鍵盤模式";
+  $("gamepadStatusBadge").textContent = gp ? `🎮 ${gp.id.slice(0, 18)}` : isTouchCapable() ? "📱 觸控雙搖桿" : "⌨ 鍵盤模式";
 }
 
 const fxTracker = {
@@ -1892,7 +2067,11 @@ function tick(now) {
 
   const stick = pilotInput.readStick();
   const gp = pilotInput.getConnectedGamepad();
-  $("homeGamepadBadge").textContent = gp ? `🎮 ${gp.id.slice(0, 22)}` : "⌨ 鍵盤就緒";
+  $("homeGamepadBadge").textContent = gp
+    ? `🎮 ${gp.id.slice(0, 22)}`
+    : isTouchCapable()
+    ? "📱 觸控雙桿就緒"
+    : "⌨ 鍵盤就緒";
 
   if (!$("settingsModal").classList.contains("hidden")) {
     $("gpWizStatus").textContent = gp ? `已連線：${gp.id.slice(0, 24)}` : "等待實體手把...";

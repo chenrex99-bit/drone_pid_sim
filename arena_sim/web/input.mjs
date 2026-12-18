@@ -25,6 +25,9 @@ export class PilotInput {
     this.stickLayout = this.cal.stickLayout || "mode2";
     this.activeGamepadId = null;
     this._armPulseUntil = 0;
+    this.touchStick = { leftX: 0, leftY: 0, rightX: 0, rightY: 0 };
+    this.touchActive = { left: false, right: false };
+    this._touchDeadzone = 0.04;
 
     this._onKeyDown = (e) => {
       if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)) return;
@@ -111,6 +114,40 @@ export class PilotInput {
 
   triggerArm(durationMs = 600) {
     this._armPulseUntil = performance.now() + durationMs;
+  }
+
+  _applyTouchDeadzone(v) {
+    const dz = this._touchDeadzone;
+    if (Math.abs(v) < dz) return 0;
+    const sign = Math.sign(v);
+    return (sign * (Math.abs(v) - dz)) / (1.0 - dz);
+  }
+
+  setTouchStick(side, x, y, active = true) {
+    const cx = this._applyTouchDeadzone(Math.max(-1, Math.min(1, Number(x) || 0)));
+    const cy = this._applyTouchDeadzone(Math.max(-1, Math.min(1, Number(y) || 0)));
+    if (side === "left") {
+      this.touchStick.leftX = cx;
+      this.touchStick.leftY = cy;
+      this.touchActive.left = Boolean(active);
+    } else if (side === "right") {
+      this.touchStick.rightX = cx;
+      this.touchStick.rightY = cy;
+      this.touchActive.right = Boolean(active);
+    }
+  }
+
+  clearTouchSticks() {
+    this.touchStick.leftX = 0;
+    this.touchStick.leftY = 0;
+    this.touchStick.rightX = 0;
+    this.touchStick.rightY = 0;
+    this.touchActive.left = false;
+    this.touchActive.right = false;
+  }
+
+  isTouchActive() {
+    return Boolean(this.touchActive.left || this.touchActive.right);
   }
 
   _applyDeadzone(v) {
@@ -213,6 +250,17 @@ export class PilotInput {
       if (Math.abs(gPit) > Math.abs(pitch)) pitch = gPit;
       if (Math.abs(gRol) > Math.abs(roll)) roll = gRol;
     }
+
+    // 3. 手機觸控虛擬雙搖桿疊加（支援美國手 Mode 2 / 日本手 Mode 1）
+    const tYaw = -this.touchStick.leftX;
+    const tRol = this.touchStick.rightX;
+    const tThr = this.stickLayout === "mode1" ? this.touchStick.rightY : this.touchStick.leftY;
+    const tPit = this.stickLayout === "mode1" ? this.touchStick.leftY : this.touchStick.rightY;
+
+    if (Math.abs(tThr) > Math.abs(throttle)) throttle = tThr;
+    if (Math.abs(tYaw) > Math.abs(yaw)) yaw = tYaw;
+    if (Math.abs(tPit) > Math.abs(pitch)) pitch = tPit;
+    if (Math.abs(tRol) > Math.abs(roll)) roll = tRol;
 
     throttle = Math.max(-1, Math.min(1, throttle));
     yaw = Math.max(-1, Math.min(1, yaw));

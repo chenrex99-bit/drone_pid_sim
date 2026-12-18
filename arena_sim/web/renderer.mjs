@@ -51,6 +51,7 @@ export class ArenaRenderer {
     this.renderer.setSize(w, h);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.domElement.style.touchAction = "none";
     containerEl.appendChild(this.renderer.domElement);
 
     this.orbit = new OrbitControls(this.camera, this.renderer.domElement);
@@ -102,7 +103,15 @@ export class ArenaRenderer {
     this._buildCheckpointRing();
 
     this._onResize = () => this.resize();
+    this._onOrientationChange = () => {
+      this.resize();
+      setTimeout(() => this.resize(), 150);
+    };
     window.addEventListener("resize", this._onResize);
+    window.addEventListener("orientationchange", this._onOrientationChange);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", this._onResize);
+    }
   }
 
   _disposeObject3D(root) {
