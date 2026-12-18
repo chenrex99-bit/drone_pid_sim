@@ -1,6 +1,6 @@
 /**
  * index.mjs — Node.js WebSocket 權威多人房間伺服器與靜態網頁服務
- * 共用 ../shared/engine.mjs 進行 1000 Hz 物理演算與 60 Hz 狀態廣播。
+ * 共用 ./room.mjs 與 ../shared/engine.mjs 進行 1000 Hz 物理演算與 60 Hz 狀態廣播。
  */
 
 import http from "node:http";
@@ -10,9 +10,7 @@ import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 
-import { ArenaMatchEngine } from "../shared/engine.mjs";
-import { SLOT_DEFS } from "../shared/rules.mjs";
-import { resolvePidConfig } from "../shared/presets.mjs";
+import { GameRoom } from "./room.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = path.resolve(__dirname, "../web");
@@ -25,6 +23,9 @@ const MIME = {
   ".mjs": "application/javascript; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
 };
 
 // ---------------- HTTP 靜態服務（支援獨立啟動或 Nginx 反代） ----------------
@@ -77,154 +78,11 @@ function makeRoomCode() {
   return rooms.has(code) ? makeRoomCode() : code;
 }
 
-class GameRoom {
-  constructor(code, hostClient) {
-    this.code = code;
-    this.hostId = hostClient.id;
-    this.clients = new Map();
-    this.slots = SLOT_DEFS.map((def) => ({
-      id: def.id,
-      team: def.team,
-      role: def.role,
-      mode: "ai", // 'human' | 'ai' | 'off'
-      clientId: null,
-      playerName: null,
-      pidPreset: def.team === "red" ? "C_手動調參+抗積分飽和" : "B_手動調參",
-      pidOverrides: null,
-    }));
-    this.engine = null;
-    this.rebuildEngine();
-  }
-
-  rebuildEngine() {
-    this.engine = new ArenaMatchEngine({
-      slots: this.slots.map((s) => ({
-        id: s.id,
-        mode: s.clientId ? "human" : s.mode,
-        playerName: s.playerName || (s.mode === "ai" ? `AI-${s.id}` : s.id),
-        pidPreset: s.pidPreset,
-        pidOverrides: s.pidOverrides,
-      })),
-      practiceMode: false,
-      setDuration: 180,
-      totalSets: 3,
-      aiAggression: "medium",
-      seed: Date.now() & 0xfffffff,
-    });
-  }
-
-  addClient(client) {
-    this.clients.set(client.id, client);
-    client.roomCode = this.code;
-    // 自動分配第一個沒人坐的席位
-    const free = this.slots.find((s) => !s.clientId && s.mode !== "off");
-    if (free) {
-      free.clientId = client.id;
-      free.playerName = client.nickname;
-      free.mode = "human";
-    }
-    this.rebuildEngine();
-    this.broadcastRoomState();
-  }
-
-  removeClient(clientId) {
-    this.clients.delete(clientId);
-    for (const s of this.slots) {
-      if (s.clientId === clientId) {
-        s.clientId = null;
-        s.playerName = null;
-        s.mode = "ai";
-      }
-    }
-    if (this.clients.size === 0) {
-      rooms.delete(this.code);
-      return;
-    }
-    if (this.hostId === clientId) {
-      this.hostId = this.clients.keys().next().value;
-    }
-    this.rebuildEngine();
-    this.broadcastRoomState();
-  }
-
-  claimSlot(client, slotId) {
-    for (const s of this.slots) {
-      if (s.clientId === client.id) {
-        s.clientId = null;
-        s.playerName = null;
-        s.mode = "ai";
-      }
-    }
-    if (slotId !== "SPEC") {
-      const target = this.slots.find((s) => s.id === slotId);
-      if (!target || target.clientId) return;
-      target.clientId = client.id;
-      target.playerName = client.nickname;
-      target.mode = "human";
-    }
-    this.rebuildEngine();
-    this.broadcastRoomState();
-  }
-
-  setSlotConfig(client, msg) {
-    const target = this.slots.find((s) => s.id === msg.slotId);
-    if (!target) return;
-    if (target.clientId && target.clientId !== client.id && this.hostId !== client.id) return;
-
-    if (msg.pidPreset) {
-      target.pidPreset = msg.pidPreset;
-      target.pidOverrides = null;
-    }
-    if (!target.clientId && (msg.mode === "ai" || msg.mode === "off") && this.hostId === client.id) {
-      target.mode = msg.mode;
-    }
-    this.rebuildEngine();
-    this.broadcastRoomState();
-  }
-
-  updatePlayerPid(client, msg) {
-    const target = this.slots.find((s) => s.clientId === client.id);
-    if (!target) return;
-    target.pidPreset = msg.pidPreset || target.pidPreset;
-    target.pidOverrides = msg.pidOverrides || null;
-    const d = this.engine.drones.find((x) => x.id === target.id);
-    if (d) {
-      const merged = resolvePidConfig(target.pidPreset, target.pidOverrides);
-      d.pid = merged;
-      d.controller.pid = merged;
-    }
-  }
-
-  broadcast(obj) {
-    const payload = JSON.stringify(obj);
-    for (const c of this.clients.values()) {
-      if (c.ws.readyState === 1) c.ws.send(payload);
-    }
-  }
-
-  broadcastRoomState() {
-    this.broadcast({
-      type: "room_state",
-      roomCode: this.code,
-      hostId: this.hostId,
-      players: Array.from(this.clients.values()).map((c) => ({ id: c.id, nickname: c.nickname })),
-      slots: this.slots,
-    });
-  }
-
-  stepAndBroadcast(dtSec) {
-    if (!this.engine || this.clients.size === 0) return;
-    this.engine.advance(dtSec);
-    this.broadcast({ type: "snapshot", snapshot: this.engine.getSnapshot() });
-  }
-}
-
-// ---------------- WebSocket 處理 ----------------
 const wss = new WebSocketServer({ noServer: true });
 
 server.on("upgrade", (req, socket, head) => {
   const urlPath = (req.url || "").split("?")[0];
-  if (urlPath === "/ws" || urlPath === "/arena/ws") {
+  if (urlPath === "/ws" || urlPath === "/arena/ws" || urlPath === "/arena_sim/web/ws") {
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
   } else {
     socket.destroy();
@@ -254,7 +112,7 @@ wss.on("connection", (ws) => {
       }
       client.nickname = String(msg.nickname || "飛手").slice(0, 16);
       const code = makeRoomCode();
-      const room = new GameRoom(code, client);
+      const room = new GameRoom(code, client, (emptyCode) => rooms.delete(emptyCode));
       rooms.set(code, room);
       room.addClient(client);
     } else if (msg.type === "join_room") {
@@ -280,17 +138,20 @@ wss.on("connection", (ws) => {
         room.claimSlot(client, msg.slotId);
       } else if (msg.type === "set_slot_config") {
         room.setSlotConfig(client, msg);
+      } else if (msg.type === "update_room_settings") {
+        room.updateSettings(client, msg.settings || {});
       } else if (msg.type === "update_pid") {
         room.updatePlayerPid(client, msg);
-      } else if (msg.type === "restart_match" && room.hostId === client.id) {
-        room.rebuildEngine();
-        room.broadcastRoomState();
-      } else if (msg.type === "input" && msg.stick) {
+      } else if (msg.type === "start_match" || msg.type === "restart_match") {
+        room.startMatch(client);
+      } else if (msg.type === "return_to_lobby") {
+        room.returnToLobby(client);
+      } else if (msg.type === "input" && msg.stick && room.engine) {
         const slot = room.slots.find((s) => s.clientId === client.id);
         if (slot) room.engine.setHumanInput(slot.id, msg.stick);
-      } else if (msg.type === "test_impact" && msg.droneId) {
+      } else if (msg.type === "test_impact" && msg.droneId && room.engine) {
         room.engine.injectImpact(msg.droneId, [12.0, 4.0, 3.0], [-1.5, 0.5, 0.0]);
-      } else if (msg.type === "request_telemetry") {
+      } else if (msg.type === "request_telemetry" && room.engine) {
         const t = room.engine.telemetry;
         ws.send(
           JSON.stringify({
@@ -298,7 +159,7 @@ wss.on("connection", (ws) => {
             summary: t.getSummaryRows(),
             collisionEvents: t.collisionEvents,
             csv: t.toCSV(),
-            json: t.toJSON({ roomCode: room.code }),
+            json: t.toJSON({ roomCode: room.code, settings: room.settings }),
           })
         );
       }

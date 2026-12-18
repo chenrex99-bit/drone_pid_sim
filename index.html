@@ -3,188 +3,300 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>無人機足球機 PID 調參比較與碰撞恢復控制研究</title>
+  <title>無人機足球 3D 模擬器 2.0 · 金門大學電機系專題平台</title>
   <style>
     :root {
-      --bg: #080d1a;
-      --card: #11192d;
-      --card-hover: #18233d;
-      --border: #263454;
-      --fg: #f1f5f9;
-      --muted: #94a3b8;
-      --blue: #3b82f6;
+      --bg1: #bae6fd;
+      --bg2: #eff6ff;
+      --bg3: #fef3c7;
+      --card: rgba(255, 255, 255, 0.92);
+      --border: #ffffff;
+      --fg: #0f172a;
+      --muted: #475569;
+      --blue: #2563eb;
       --green: #10b981;
       --amber: #f59e0b;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      background: var(--bg);
+      min-height: 100vh;
+      background: linear-gradient(155deg, var(--bg1) 0%, var(--bg2) 55%, var(--bg3) 100%);
       color: var(--fg);
-      font-family: system-ui, -apple-system, "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+      font-family: "Nunito", "Microsoft JhengHei", "Noto Sans TC", system-ui, -apple-system, sans-serif;
       line-height: 1.55;
       padding: 28px 16px 48px;
     }
+    @keyframes floatToy {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-5px); }
+    }
     .wrap {
-      max-width: 1020px;
+      max-width: 1140px;
       margin: 0 auto;
       display: flex;
       flex-direction: column;
-      gap: 20px;
+      gap: 18px;
     }
     header {
       background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 22px 24px;
+      backdrop-filter: blur(12px);
+      border: 2.5px solid var(--border);
+      border-radius: 22px;
+      padding: 24px 28px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      box-shadow: 0 8px 0 rgba(37, 99, 235, 0.14), 0 20px 38px rgba(15, 23, 42, 0.1);
     }
     .badge {
       display: inline-block;
       font-size: 12px;
-      font-weight: 700;
-      padding: 3px 10px;
+      font-weight: 800;
+      padding: 4px 12px;
       border-radius: 999px;
-      background: rgba(59, 130, 246, 0.16);
-      color: #93c5fd;
-      border: 1px solid rgba(59, 130, 246, 0.35);
+      background: #dbeafe;
+      color: #1d4ed8;
+      border: 1.5px solid #93c5fd;
       margin-bottom: 8px;
     }
     h1 {
       margin: 0 0 6px;
-      font-size: 22px;
-      line-height: 1.3;
+      font-size: 26px;
+      font-weight: 900;
+      line-height: 1.25;
     }
     .meta {
       color: var(--muted);
-      font-size: 13px;
+      font-size: 13.5px;
+      font-weight: 600;
+    }
+    .toy-emblem {
+      animation: floatToy 3s ease-in-out infinite;
+      flex-shrink: 0;
+    }
+    .quick-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
+      border: 2.5px solid #34d399;
+      border-radius: 18px;
+      padding: 14px 20px;
+      box-shadow: 0 6px 0 rgba(16, 185, 129, 0.22);
     }
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
       gap: 16px;
     }
     .card {
       background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 20px;
+      border: 2.5px solid #ffffff;
+      border-radius: 20px;
+      padding: 22px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
       gap: 14px;
-      transition: background 0.15s ease, transform 0.15s ease;
+      box-shadow: 0 7px 0 rgba(15, 23, 42, 0.1), 0 16px 28px rgba(15, 23, 42, 0.1);
+      transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.15s ease;
+    }
+    .card.featured {
+      background: linear-gradient(155deg, #ffffff 0%, #dbeafe 100%);
+      border-color: #3b82f6;
+      box-shadow: 0 7px 0 rgba(37, 99, 235, 0.24), 0 18px 32px rgba(37, 99, 235, 0.16);
     }
     .card:hover {
-      background: var(--card-hover);
-      transform: translateY(-2px);
+      border-color: #60a5fa;
+      transform: translateY(-4px);
     }
-    .card h2 {
-      margin: 0 0 6px;
-      font-size: 17px;
+    .card-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 52px;
+      height: 52px;
+      border-radius: 15px;
+      font-size: 26px;
+      background: #eff6ff;
+      border: 2px solid #bfdbfe;
+      margin-bottom: 6px;
     }
-    .card p {
-      margin: 0;
-      color: var(--muted);
-      font-size: 13px;
-    }
+    .card h2 { margin: 0 0 6px; font-size: 18px; font-weight: 900; }
+    .card p { margin: 0; color: var(--muted); font-size: 13.5px; }
     .btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 6px;
-      padding: 10px 14px;
-      border-radius: 9px;
-      font-size: 13px;
-      font-weight: 700;
+      padding: 11px 16px;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 800;
       text-decoration: none;
-      color: #fff;
-      background: var(--blue);
+      color: #ffffff;
+      background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
+      border: 2px solid #1d4ed8;
+      box-shadow: 0 4px 0 #1e40af;
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
     }
+    .btn:hover { transform: translateY(-2px); box-shadow: 0 6px 0 #1e40af; }
     .btn.secondary {
-      background: #1e293b;
-      border: 1px solid var(--border);
+      background: #ffffff;
+      border-color: #cbd5e1;
       color: var(--fg);
+      box-shadow: 0 4px 0 #cbd5e1;
     }
+    .btn.secondary:hover { border-color: #3b82f6; box-shadow: 0 6px 0 #93c5fd; }
     .btn.green {
-      background: var(--green);
-      color: #042f2e;
+      background: linear-gradient(180deg, #34d399 0%, #10b981 100%);
+      border-color: #059669;
+      color: #022c22;
+      box-shadow: 0 4px 0 #047857;
     }
     .results-box {
       background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 20px;
+      border: 2.5px solid #ffffff;
+      border-radius: 20px;
+      padding: 22px;
+      box-shadow: 0 7px 0 rgba(15, 23, 42, 0.08);
     }
-    .results-box h2 {
-      margin: 0 0 12px;
-      font-size: 16px;
-    }
+    .results-box h2 { margin: 0; font-size: 17px; font-weight: 900; }
     .figs {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-      gap: 12px;
+      gap: 14px;
+      margin-top: 14px;
     }
     .fig-card {
-      background: #0b1120;
-      border: 1px solid var(--border);
-      border-radius: 10px;
+      background: #f8fafc;
+      border: 2px solid #cbd5e1;
+      border-radius: 14px;
       padding: 10px;
       text-decoration: none;
       color: var(--fg);
       display: flex;
       flex-direction: column;
       gap: 8px;
-      font-size: 12px;
+      font-size: 12.5px;
+      font-weight: 700;
+      transition: transform 0.14s ease, border-color 0.14s ease;
     }
+    .fig-card:hover { transform: translateY(-2px); border-color: #3b82f6; }
     .fig-card img {
       width: 100%;
-      height: 150px;
+      height: 155px;
       object-fit: contain;
-      background: #fff;
-      border-radius: 6px;
+      background: #ffffff;
+      border-radius: 8px;
+      border: 1px solid #e2e8f0;
     }
-    .note {
-      font-size: 12px;
-      color: var(--muted);
-      margin-top: 12px;
+    :root[data-theme="dark"] body {
+      background: radial-gradient(circle at 20% 0%, #132142 0%, #070b16 62%);
+      color: #f8fafc;
     }
+    :root[data-theme="dark"] header,
+    :root[data-theme="dark"] .card,
+    :root[data-theme="dark"] .results-box {
+      background: rgba(15, 23, 42, 0.9);
+      border-color: #334155;
+      color: #f8fafc;
+      box-shadow: 0 7px 0 rgba(2, 6, 23, 0.45);
+    }
+    :root[data-theme="dark"] .card.featured {
+      background: linear-gradient(155deg, rgba(30, 58, 138, 0.35), rgba(15, 23, 42, 0.94));
+      border-color: #3b82f6;
+    }
+    :root[data-theme="dark"] .card-icon { background: #1e293b; border-color: #334155; }
+    :root[data-theme="dark"] .meta, :root[data-theme="dark"] .card p { color: #94a3b8; }
+    :root[data-theme="dark"] .fig-card { background: #0f172a; border-color: #334155; color: #f8fafc; }
+    :root[data-theme="dark"] .btn.secondary { background: #1e293b; color: #f8fafc; border-color: #334155; box-shadow: 0 4px 0 #090d16; }
+    :root[data-theme="dark"] select { background: #0f172a !important; color: #f8fafc !important; border-color: #334155 !important; }
+    :root[data-theme="dark"] .quick-bar { background: linear-gradient(135deg, rgba(6, 78, 59, 0.45), rgba(15, 23, 42, 0.92)); }
   </style>
 </head>
 <body>
   <div class="wrap">
     <header>
-      <div class="badge">金門大學電機系 · 大學部專題展示平台</div>
-      <h1>無人機足球機之 PID 調參比較與碰撞恢復控制研究</h1>
-      <div class="meta">
-        組員：陳彥竹、黃士豪、李杰恩、杜宗翰 ｜ 指導老師：李金譚
+      <div>
+        <div class="badge">⚡ 金門大學電機系 · 大學部專題整合平台 2.0</div>
+        <h1>無人機足球機之 PID 調參比較與碰撞恢復控制研究</h1>
+        <div class="meta">
+          報告組員：陳彥竹、黃士豪、李杰恩、杜宗翰 ｜ 指導老師：李金譚
+        </div>
+      </div>
+      <div style="display:flex; align-items:center; gap:12px;">
+        <select id="rootColorMode" aria-label="深淺色模式" style="padding:7px 10px; border-radius:10px; border:2px solid #cbd5e1; font-weight:700; font-size:13px; cursor:pointer;">
+          <option value="system">🌓 跟隨系統</option>
+          <option value="light">☀️ 淺色模式</option>
+          <option value="dark">🌙 深色模式</option>
+        </select>
+        <!-- 可愛卡通無人機足球徽章 -->
+        <svg class="toy-emblem" width="70" height="70" viewBox="0 0 80 80" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M16 46 Q4 52 2 45 Q10 56 19 52 Z" fill="#facc15" stroke="#dc2626" stroke-width="1.8" />
+          <circle cx="40" cy="40" r="26" fill="#eff6ff" stroke="#2563eb" stroke-width="4" />
+          <ellipse cx="40" cy="40" rx="26" ry="11" fill="none" stroke="#3b82f6" stroke-width="2.5" />
+          <ellipse cx="40" cy="40" rx="11" ry="26" fill="none" stroke="#3b82f6" stroke-width="2.5" />
+          <circle cx="40" cy="14" r="6" fill="#facc15" stroke="#b45309" stroke-width="2" />
+          <polygon points="62,40 73,35 73,45" fill="#16a34a" />
+        </svg>
       </div>
     </header>
 
+    <div class="quick-bar" id="rootQuickBar">
+      <div>
+        <strong>⚡ 記住上次設定</strong>
+        <div class="meta" id="rootQuickText">上次設定已就緒</div>
+      </div>
+      <a class="btn green" href="./arena_sim/web/#quick">一鍵快速開飛 →</a>
+    </div>
+
     <div class="grid">
-      <div class="card">
+      <div class="card featured">
         <div>
-          <h2>🏟️ 3D FAI F9A-B 3v3 比賽模擬器</h2>
+          <div class="card-icon">🚀</div>
+          <h2>開始飛行（3D 動態選單）</h2>
           <p>
-            6m×3m×3m 標準籠場與 60cm 懸吊球門，支援 6-DoF 剛體球籠碰撞、球網正後方比賽視角、滑鼠旋轉縮放、PS5 / ELRS USB 遙控器、標準化 PID 比賽壓測（Benchmark）與 Blackbox 匯出。
+            依序挑選單人特訓／1v1~5v5 團體賽、3 種官方場地、陽光體育館／電競舞台／實驗室風格與 3 種無人機；進場後可直接跟著場內新手導覽一步步試飛。
           </p>
         </div>
-        <a class="btn" href="./arena_sim/web/">進入 3D 模擬器 →</a>
+        <a class="btn" href="./arena_sim/web/#wizard">選擇場地與機種開飛 →</a>
       </div>
 
       <div class="card">
         <div>
-          <h2>💥 2D 雙機慢動作碰撞互動展示</h2>
+          <div class="card-icon">🌐</div>
+          <h2>多人連線大廳</h2>
           <p>
-            同場即時對照「天穹有刷機 (100g / 1020 有刷)」與「無刷＋抗積分飽和 (C 組)」在 0.4× 慢動作撞擊下的傾角、I 項積分飽和與二次反彈差異，適合簡報現場快速演示。
+            免註冊輸入暱稱建房或輸入 4 碼房號加入對戰，支援線上換位、觀戰與連線同場對決（需連線至學校伺服器端）。
           </p>
         </div>
-        <a class="btn green" href="./demo.html">開啟 2D 慢動作展示 →</a>
+        <a class="btn secondary" href="./arena_sim/web/#multiplayer">開啟多人連線大廳 →</a>
+      </div>
+
+      <div class="card">
+        <div>
+          <div class="card-icon">🔬</div>
+          <h2>專題實驗室與 2D 展示</h2>
+          <p>
+            內含 AI PID 標準化壓測（Benchmark）與 Blackbox 匯出，亦可直接開啟簡報現場專用 2D 雙機慢動作展示。
+          </p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap">
+          <a class="btn secondary" style="flex:1" href="./arena_sim/web/#lab">AI PID 壓測室</a>
+          <a class="btn green" style="flex:1" href="./demo.html">2D 慢動作展示</a>
+        </div>
       </div>
     </div>
 
     <section class="results-box">
-      <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px;">
-        <h2 style="margin:0;">📊 Python 6-DoF 模擬實驗圖表與數據（A–E 組）</h2>
+      <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
+        <h2>📊 Python 6-DoF 模擬實驗圖表與數據（A–E 組含天穹有刷機）</h2>
         <a class="btn secondary" href="./results/metrics.csv" download>⬇ 下載 metrics.csv</a>
       </div>
       <div class="figs">
@@ -201,10 +313,48 @@
           <span>3. 撞擊強度掃描（5–35 rad/s）</span>
         </a>
       </div>
-      <div class="note">
-        註：GitHub Pages 提供完整 3D 單機／人機 3v3 與標準化 PID 壓測功能；若需使用跨裝置「多人連線大廳 (WebSocket)」，請連線至實驗室伺服器端。
-      </div>
     </section>
   </div>
+
+  <script>
+    (function() {
+      var KEY = "arena_sim_v2_color_mode";
+      var sel = document.getElementById("rootColorMode");
+      var mq = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
+      function apply(mode) {
+        var resolved = mode === "dark" ? "dark" : mode === "light" ? "light" : (mq && mq.matches ? "dark" : "light");
+        document.documentElement.dataset.theme = resolved;
+        if (sel) sel.value = mode;
+      }
+      var saved = "system";
+      try { saved = localStorage.getItem(KEY) || "system"; } catch {}
+      apply(saved);
+      if (sel) {
+        sel.addEventListener("change", function() {
+          try { localStorage.setItem(KEY, sel.value); } catch {}
+          apply(sel.value);
+        });
+      }
+      if (mq && mq.addEventListener) {
+        mq.addEventListener("change", function() {
+          var cur = "system";
+          try { cur = localStorage.getItem(KEY) || "system"; } catch {}
+          if (cur === "system") apply("system");
+        });
+      }
+    })();
+    try {
+      const raw = localStorage.getItem("arena_sim_v2_last_config");
+      if (raw) {
+        const cfg = JSON.parse(raw);
+        const bar = document.getElementById("rootQuickBar");
+        const txt = document.getElementById("rootQuickText");
+        if (bar && txt && cfg && cfg.summaryLabel) {
+          txt.textContent = cfg.summaryLabel;
+          bar.style.display = "flex";
+        }
+      }
+    } catch {}
+  </script>
 </body>
 </html>

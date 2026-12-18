@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FAI F9A-B 3v3 無人機足球 PID 比賽模擬器</title>
+  <title>無人機足球 3D 模擬器 2.0 · 金門大學電機系專題平台</title>
   <link rel="stylesheet" href="./styles.css" />
   <script type="importmap">
     {
@@ -15,266 +15,787 @@
   </script>
 </head>
 <body>
-  <div class="app-shell">
 
-    <!-- Top HUD -->
-    <header class="hud-bar">
-      <div>
-        <div class="brand-title">FAI F9A-B 3v3 無人機足球模擬器</div>
-        <div class="brand-sub">6m×3m×3m 標準籠場 · 6-DoF 剛體球籠碰撞 · 比賽 PID 壓測 &amp; 多人連線</div>
+  <!-- ==================== 常駐 3D 動態展示／比賽舞台 ==================== -->
+  <div id="stage3dBg" class="stage-3d-bg">
+    <div id="viewport3d"></div>
+    <div class="stage-scrim" id="stageScrim"></div>
+  </div>
+
+  <!-- ==================== 1. HOME HUB ==================== -->
+  <section id="screenHome" class="screen">
+    <div class="page-wrap">
+      <header class="hero-header">
+        <div>
+          <div class="hero-badge">⚡ 金門大學電機系 · 無人機足球 3D 模擬與飛控平台 2.0</div>
+          <h1 class="hero-title">Drone Soccer Arena 2.0</h1>
+          <p class="hero-sub">支援 3 大官方場地、3 大實戰機種（含 Class 40 重型機與尾端進攻緞帶）、3 種明亮場館與 1000 Hz 飛控實驗</p>
+        </div>
+        <div class="row-flex">
+          <select id="homeColorMode" aria-label="深淺色模式" style="width:142px">
+            <option value="system">🌓 跟隨系統</option>
+            <option value="light">☀️ 淺色模式</option>
+            <option value="dark">🌙 深色模式</option>
+          </select>
+          <span class="tag-pill" id="homeGamepadBadge">⌨ 鍵盤就緒</span>
+        </div>
+      </header>
+
+      <div id="homeQuickBar" class="quick-bar hidden">
+        <div>
+          <strong>⚡ 記住上次設定</strong>
+          <div class="muted" id="homeQuickSummary">F9A-B 標準場 · 3v3 團隊對抗</div>
+        </div>
+        <button class="btn green lg" id="btnHomeQuickPlay">一鍵快速開飛 →</button>
       </div>
 
-      <div class="scoreboard">
-        <span class="score-num score-red" id="hudScoreRed">0</span>
-        <span class="muted">:</span>
-        <span class="score-num score-blue" id="hudScoreBlue">0</span>
-        <span class="mono" id="hudClock">第 1 局 · 練習無限</span>
-        <span class="retreat-pill hidden" id="hudRetreat">⚠ 越位退回中線中</span>
-      </div>
+      <div class="hub-grid">
+        <div class="hub-card featured">
+          <div>
+            <div class="hub-icon">🚀</div>
+            <h2>開始飛行（分步選單）</h2>
+            <p>依序挑選模式（單人特訓／團體對抗 1v1~5v5）、場地大小、場館風格與無人機種類；背景 3D 球場即時展示！進場後也有場內新手導覽。</p>
+          </div>
+          <button class="btn primary lg" id="btnHomeStartWizard">選擇場地與機種開飛 →</button>
+        </div>
 
-      <div class="row-flex">
-        <button class="btn" id="btnCamera">視角：球網正後方 (C)</button>
-        <button class="btn" id="btnFlightMode">模式：Angle 自穩 (M)</button>
-        <button class="btn active" id="btnOrientAssist">🧭 方向輔助：開 (H)</button>
-        <button class="btn" id="btnGamepadModal">🎮 遙控器校準</button>
-      </div>
-    </header>
+        <div class="hub-card">
+          <div>
+            <div class="hub-icon">🌐</div>
+            <h2>多人連線大廳</h2>
+            <p>免註冊建房或輸入 4 碼房號加入對戰，支援席位切換、觀戰與連線同場競技（需實驗室伺服器）。</p>
+          </div>
+          <button class="btn lg" id="btnHomeMultiplayer">開啟多人連線 →</button>
+        </div>
 
-    <!-- Mode Switcher & Quick Match Controls -->
-    <div class="hud-bar">
-      <div class="tabs">
-        <button class="btn active" id="tabPractice">1. 單人 / AI 練習賽</button>
-        <button class="btn" id="tabBenchmark">2. 標準化 PID 壓測 (Benchmark)</button>
-        <button class="btn" id="tabMultiplayer">3. 多人連線大廳 (WebSocket)</button>
-      </div>
-
-      <div class="row-flex">
-        <button class="btn primary" id="btnStartRestart">↺ 套用設定重開</button>
-        <button class="btn" id="btnPausePlay">⏸ 暫停</button>
-        <button class="btn danger" id="btnTestImpact">💥 撞擊測試我方機</button>
-        <button class="btn" id="btnEndMatch">📊 結算賽後數據</button>
+        <div class="hub-card">
+          <div>
+            <div class="hub-icon">🔬</div>
+            <h2>專題實驗室與 2D 展示</h2>
+            <p>開啟 2D 雙機慢動作展示（天穹有刷 vs 抗飽和 C 組）、Python 實驗圖表、CSV 與 AI PID Benchmark 壓測。</p>
+          </div>
+          <button class="btn lg" id="btnHomeLab">進入專題實驗室 →</button>
+        </div>
       </div>
     </div>
+  </section>
 
-    <!-- Main 3D Viewport + Side Config Panel -->
-    <div class="main-grid">
-      <div class="viewport-card">
-        <div id="viewport3d"></div>
-        <div class="viewport-overlay">
-          <div class="overlay-chip" id="hudEventBanner">就緒：🟢綠燈＝機頭、🟣粉紫燈棒＝機尾 | 滑鼠拖曳轉動視角/滾輪縮放 (V 歸位)</div>
-          <div class="overlay-chip mono" id="hudPilotTelemetry">本機 (R1): 傾角 0.0° | I項 0.0 mN·m | 桿量 0.00</div>
+  <!-- ==================== 2. 4-STEP WIZARD ==================== -->
+  <section id="screenWizard" class="screen hidden">
+    <div class="page-wrap">
+      <div class="topbar">
+        <div class="row-flex">
+          <button class="btn sm" id="btnWizBackHome">← 回首頁大廳</button>
+          <strong>建立飛行任務（背景 3D 即時預覽所選場地與機種）</strong>
+        </div>
+        <div class="stepper" id="wizProgressSteps">
+          <button class="wiz-step-pill active" data-step="1">① 選模式</button>
+          <button class="wiz-step-pill" data-step="2">② 選場地與風格</button>
+          <button class="wiz-step-pill" data-step="3">③ 選無人機與操控</button>
+          <button class="wiz-step-pill" data-step="4">④ 確認規則與陣容</button>
         </div>
       </div>
 
-      <aside class="side-panel">
-        <!-- Tab 1: Practice / Match Setup -->
-        <div id="panelPractice" class="section-card">
-          <div class="section-title">
-            <span>比賽規則與場地設定</span>
-            <span class="muted" id="gamepadStatusBadge">鍵盤模式</span>
+      <!-- Step 1: Mode -->
+      <div id="wizStep1" class="wiz-panel">
+        <div class="section-title">
+          <span>步驟 ①：選擇飛行類型</span>
+          <span class="muted">先決定要單人練習特訓，或是團體對抗賽</span>
+        </div>
+        <div class="choice-grid">
+          <button class="choice-card selected" id="wizCatSingle">
+            <div class="choice-title"><span>🎯 單獨練習與特訓</span><span class="tag-pill green">4 種關卡</span></div>
+            <p class="muted">包含自由飛行、連續穿環計時、1v1 罰球射門與側風撞擊生存測試。</p>
+          </button>
+          <button class="choice-card" id="wizCatTeam">
+            <div class="choice-title"><span>🏟️ 團體對抗賽（AI / 人機）</span><span class="tag-pill amber">1v1 ~ 5v5</span></div>
+            <p class="muted">於地面起始區倒數 3-2-1 起飛，支援整球穿框與進球全員退回中線。</p>
+          </button>
+        </div>
+
+        <div id="wizDrillSection">
+          <div class="section-title" style="margin-bottom:8px"><span>選擇單人練習項目</span></div>
+          <div class="choice-grid" id="wizDrillGrid">
+            <button class="choice-card selected" data-drill="free">
+              <div class="choice-title"><span>🕊️ 自由飛行練習</span><span class="tag-pill">不限時</span></div>
+              <p class="muted">自由熟悉機頭方向、尾端小緞帶與碰撞回正手感，翻覆 3 秒自動復位。</p>
+            </button>
+            <button class="choice-card" data-drill="ring_challenge">
+              <div class="choice-title"><span>⭕ 懸停與連續穿環計時</span><span class="tag-pill">5 個目標環</span></div>
+              <p class="muted">依序穿過場上 5 個立體目標環並突破最後球門，挑戰最快完賽秒數。</p>
+            </button>
+            <button class="choice-card" data-drill="penalty_fai">
+              <div class="choice-title"><span>🥅 1v1 罰球特訓 (FAI 10s)</span><span class="tag-pill">限時 10 秒</span></div>
+              <p class="muted">面對 AI 門將封阻，在 10 秒內完成閃避切入與整球穿框射門。</p>
+            </button>
+            <button class="choice-card" data-drill="penalty_fida">
+              <div class="choice-title"><span>⚡ 極速罰球特訓 (FIDA 5s)</span><span class="tag-pill">限時 5 秒</span></div>
+              <p class="muted">緊湊 5 秒射門節奏，考驗高推重比啟動與門框精準路線選擇。</p>
+            </button>
+            <button class="choice-card" data-drill="survival">
+              <div class="choice-title"><span>🌪️ 側風與連續撞擊生存</span><span class="tag-pill amber">PID 抗擾測試</span></div>
+              <p class="muted">場內出現週期性側風與隨機角動量撞擊，測試能穩定撐過幾秒不翻覆。</p>
+            </button>
           </div>
+        </div>
 
-          <label class="row-between">
-            <span>規則模式</span>
-            <select id="selRuleMode" style="width: 190px">
-              <option value="practice" selected>練習模式（無限時間＋3s 復位）</option>
-              <option value="match3x3">正式 F9A-B（3 局 × 3 分鐘）</option>
-              <option value="match1x1">快速測試局（1 局 × 60 秒）</option>
-            </select>
-          </label>
-
-          <label class="row-between">
-            <span>操控席位</span>
-            <select id="selPlayerSlot" style="width: 190px">
-              <option value="R1" selected>紅隊攻擊手 (R1)</option>
-              <option value="R2">紅隊門將 (R2)</option>
-              <option value="R3">紅隊攔截手 (R3)</option>
-              <option value="B1">藍隊攻擊手 (B1)</option>
-              <option value="B2">藍隊門將 (B2)</option>
-              <option value="B3">藍隊攔截手 (B3)</option>
-              <option value="SPEC">純觀戰（全場 AI 對戰）</option>
-            </select>
-          </label>
-
-          <label class="row-between">
-            <span>AI 碰撞積極度</span>
-            <select id="selAiAggression" style="width: 190px">
+        <div id="wizTeamSection" class="hidden">
+          <div class="section-title" style="margin-bottom:8px"><span>選擇兩隊編制人數與 AI 強度</span></div>
+          <div class="choice-grid" id="wizTeamSizeGrid">
+            <button class="choice-card" data-teamsize="1">
+              <div class="choice-title"><span>1v1 單挑對決</span><span class="tag-pill">各 1 攻擊手</span></div>
+              <p class="muted">純攻擊對位，單挑突破與射門精準度。</p>
+            </button>
+            <button class="choice-card" data-teamsize="2">
+              <div class="choice-title"><span>2v2 攻防配合</span><span class="tag-pill">1 攻 + 1 門將</span></div>
+              <p class="muted">簡化半場協防與罰球攻堅練習。</p>
+            </button>
+            <button class="choice-card selected" data-teamsize="3">
+              <div class="choice-title"><span>3v3 標準賽事編制</span><span class="tag-pill green">F9A-B 主流</span></div>
+              <p class="muted">1 攻擊手 + 1 門將 + 1 攔截手，體驗台灣天穹盃標準節奏。</p>
+            </button>
+            <button class="choice-card" data-teamsize="5">
+              <div class="choice-title"><span>5v5 國際大型團體賽</span><span class="tag-pill">Class 40 推薦</span></div>
+              <p class="muted">1 攻擊手 + 4 名多層防守與攔截員，高密度空中碰撞。</p>
+            </button>
+          </div>
+          <label class="row-between" style="max-width:340px; margin-top:10px">
+            <span>AI 對手積極度</span>
+            <select id="wizAiAggression" style="width:190px">
               <option value="low">溫和（閃避練習）</option>
               <option value="medium" selected>標準（賽事對抗）</option>
               <option value="high">積極（高強度衝撞）</option>
             </select>
           </label>
+        </div>
+      </div>
 
-          <div class="section-title" style="margin-top: 4px">
-            <span>3v3 席位與 PID 配置（空位可設 AI / 關閉）</span>
+      <!-- Step 2: Arena & Venue -->
+      <div id="wizStep2" class="wiz-panel hidden">
+        <div class="section-title">
+          <span>步驟 ②：選擇官方場地規格（後方 3D 球場即時變換尺寸）</span>
+        </div>
+        <div class="choice-grid three" id="wizArenaGrid"></div>
+
+        <div class="section-title" style="margin-top:6px">
+          <span>選擇場館主題風格（即時更換 3D 場景氛圍）</span>
+        </div>
+        <div class="choice-grid three" id="wizThemeGrid"></div>
+      </div>
+
+      <!-- Step 3: Drone & Controls -->
+      <div id="wizStep3" class="wiz-panel hidden">
+        <div class="section-title">
+          <span>步驟 ③：選擇實戰無人機種類（附五維能力雷達圖）</span>
+        </div>
+        <div class="choice-grid three" id="wizDroneGrid"></div>
+
+        <div class="section-title" style="margin-top:6px">
+          <span>飛控 PID 與操控難度設定</span>
+        </div>
+        <div class="choice-grid">
+          <div class="section-card alt">
+            <label>
+              <span class="muted">我方預設飛控 PID 組態</span>
+              <select id="wizPidPreset" style="margin-top:6px"></select>
+            </label>
           </div>
-          <div id="slotsContainer"></div>
+          <div class="section-card alt">
+            <span class="muted">油門控制方式</span>
+            <div class="row-flex" id="wizThrottleGrid">
+              <button class="btn active" data-throttle="alt_hold">新手自動定高</button>
+              <button class="btn" data-throttle="manual">比賽手動油門＋內八解鎖</button>
+            </div>
+          </div>
+          <div class="section-card alt">
+            <span class="muted">姿態模式 / 搖桿配置</span>
+            <div class="row-flex" id="wizAttitudeGrid">
+              <button class="btn active" data-att="angle">Angle 自穩</button>
+              <button class="btn" data-att="acro">Acro 手動</button>
+            </div>
+            <div class="row-flex" id="wizLayoutGrid" style="margin-top:4px">
+              <button class="btn active" data-layout="mode2">美國手 Mode 2</button>
+              <button class="btn" data-layout="mode1">日本手 Mode 1</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 4: Rules & Lineup -->
+      <div id="wizStep4" class="wiz-panel hidden">
+        <div class="section-title">
+          <span>步驟 ④：確認比賽規則與進場陣容</span>
+        </div>
+        <div id="wizSummaryBox" class="summary-box"></div>
+
+        <div class="choice-grid" id="wizRuleGrid">
+          <button class="choice-card selected" data-rule="practice">
+            <div class="choice-title"><span>⏱️ 無限練習 / 特訓節奏</span><span class="tag-pill green">即時起飛</span></div>
+            <p class="muted">無時間壓力，翻覆 3 秒自動復位，專心練習操控與 PID 比較。</p>
+          </button>
+          <button class="choice-card" data-rule="match3x3">
+            <div class="choice-title"><span>🏆 正規三戰兩勝制 (3×3 分鐘)</span><span class="tag-pill amber">地面 3-2-1 起飛</span></div>
+            <p class="muted">每局比分獨立歸零，率先搶下 2 局勝利；翻覆超過 1.5 秒失能。</p>
+          </button>
+          <button class="choice-card" data-rule="match1x1">
+            <div class="choice-title"><span>⚡ 快速測試賽 (1 局 × 60 秒)</span><span class="tag-pill">地面 3-2-1 起飛</span></div>
+            <p class="muted">一分鐘快節奏體驗完整起飛、進球與越位回防規則。</p>
+          </button>
         </div>
 
-        <!-- Tab 2: Standardized Benchmark -->
-        <div id="panelBenchmark" class="section-card hidden">
-          <div class="section-title">
-            <span>標準化 PID 比賽壓測 (AI vs AI)</span>
-            <span class="muted">固定種子消除人為誤差</span>
-          </div>
-          <label class="row-between">
-            <span>紅隊 PID</span>
-            <select id="benchRedPid" style="width: 185px"></select>
+        <div class="row-between">
+          <span style="font-weight:800">我方操控席位與各機配置</span>
+          <select id="wizPlayerSlot" style="width:230px"></select>
+        </div>
+        <div id="wizSlotsContainer" class="section-card alt"></div>
+      </div>
+
+      <div class="wiz-footer">
+        <button class="btn lg" id="btnWizPrev">← 上一步</button>
+        <div class="row-flex">
+          <button class="btn primary lg" id="btnWizNext">下一步 →</button>
+          <button class="btn green lg hidden" id="btnWizLaunch">🚀 進入 3D 賽場開飛！</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 3. MULTIPLAYER LOBBY ==================== -->
+  <section id="screenMultiplayer" class="screen hidden">
+    <div class="page-wrap">
+      <div class="topbar">
+        <div class="row-flex">
+          <button class="btn sm" id="btnMpBackHome">← 回首頁大廳</button>
+          <strong>多人連線大廳 (WebSocket)</strong>
+        </div>
+        <span class="tag-pill" id="wsStatusText">未連線</span>
+      </div>
+
+      <div class="section-card">
+        <div class="row-flex">
+          <label style="width:200px">
+            <span class="muted">玩家暱稱</span>
+            <input id="mpNickname" type="text" maxlength="16" value="飛手01" style="margin-top:4px" />
           </label>
-          <label class="row-between">
-            <span>藍隊 PID</span>
-            <select id="benchBluePid" style="width: 185px"></select>
-          </label>
-          <label class="row-between">
-            <span>模擬時長 (秒)</span>
-            <input id="benchDuration" type="number" min="15" max="180" step="15" value="45" style="width: 185px" />
-          </label>
-          <label class="row-between">
-            <span>亂數種子 (Seed)</span>
-            <input id="benchSeed" type="number" value="20261216" style="width: 185px" />
-          </label>
-          <button class="btn primary" id="btnRunBenchmark">▶ 開始標準化壓測</button>
-          <div class="progress-bar-bg">
-            <div class="progress-bar-fill" id="benchProgressBar"></div>
-          </div>
-          <div class="muted" id="benchStatusText">選擇紅藍兩組 PID 後點擊執行，將自動跑完整場比賽並產出賽後指標。</div>
+          <button class="btn primary lg" id="btnCreateRoom" style="margin-top:18px">＋ 建立新房間</button>
+          <input id="mpRoomCodeInput" type="text" maxlength="6" placeholder="輸入 4 碼房號 e.g. A3F9" style="width:200px; text-transform:uppercase; margin-top:18px" />
+          <button class="btn lg" id="btnJoinRoom" style="margin-top:18px">加入房間</button>
         </div>
 
-        <!-- Tab 3: Multiplayer Lobby -->
-        <div id="panelMultiplayer" class="section-card hidden">
-          <div class="section-title">
-            <span>多人連線大廳</span>
-            <span class="muted" id="wsStatusText">未連線</span>
+        <div class="row-between">
+          <div class="muted" id="mpRoomInfo">尚未加入房間。連線至實驗室伺服器後，可選擇紅藍席位、PID 組別或設為 AI 補位。</div>
+          <span class="tag-pill" id="mpRoomStateBadge">未進房</span>
+        </div>
+
+        <div id="mpRoomControls" class="hidden" style="display:flex; flex-direction:column; gap:12px">
+          <div id="mpSettingsBar" class="choice-grid section-card alt">
+            <label>
+              <span class="muted">房間場地（房主於準備室調整）</span>
+              <select id="mpArenaId" style="margin-top:4px"></select>
+            </label>
+            <label>
+              <span class="muted">場館風格</span>
+              <select id="mpVenueTheme" style="margin-top:4px">
+                <option value="gymnasium">☀️ 大學室內體育館</option>
+                <option value="esports">⚡ 炫彩電競舞台館</option>
+                <option value="lab">🔬 科技飛控實驗室</option>
+              </select>
+            </label>
+            <label>
+              <span class="muted">兩隊編制</span>
+              <select id="mpTeamSize" style="margin-top:4px">
+                <option value="1">1v1 單挑</option>
+                <option value="2">2v2 攻防</option>
+                <option value="3" selected>3v3 標準</option>
+                <option value="5">5v5 大場</option>
+              </select>
+            </label>
+            <label>
+              <span class="muted">賽制規則</span>
+              <select id="mpRuleMode" style="margin-top:4px">
+                <option value="practice">練習（無限時間＋即時起飛）</option>
+                <option value="match3x3" selected>正規三戰兩勝 (3×3 分鐘)</option>
+                <option value="match1x1">快速局 (1 局 × 60 秒)</option>
+              </select>
+            </label>
           </div>
 
-          <label class="row-between">
-            <span>玩家暱稱</span>
-            <input id="mpNickname" type="text" maxlength="16" value="飛手01" style="width: 180px" />
-          </label>
-
+          <div id="mpSlotsContainer" class="section-card alt"></div>
           <div class="row-flex">
-            <button class="btn primary" id="btnCreateRoom" style="flex:1">建立房間</button>
-            <input id="mpRoomCodeInput" type="text" maxlength="6" placeholder="房號 e.g. A3F9" style="width: 110px; text-transform:uppercase" />
-            <button class="btn" id="btnJoinRoom">加入</button>
+            <button class="btn" id="btnMpSpectate">切為觀戰</button>
+            <button class="btn green lg" id="btnMpStartMatch">▶ 房主開賽 / 重賽</button>
+            <button class="btn primary lg hidden" id="btnMpEnterArena">🎮 進入進行中賽場</button>
+            <button class="btn amber hidden" id="btnMpBackLobby">⬅ 結束本局回準備室</button>
+            <button class="btn danger" id="btnMpLeave">離開房間</button>
           </div>
+        </div>
+      </div>
+    </div>
+  </section>
 
-          <div class="muted" id="mpRoomInfo">尚未加入房間。房內可自由選擇席位、PID 組別，或設定空位為「AI 補位 / 關閉」。</div>
-          <div id="mpRoomControls" class="hidden" style="display:flex; flex-direction:column; gap:8px">
-            <div id="mpSlotsContainer"></div>
-            <div class="row-flex">
-              <button class="btn" id="btnMpSpectate" style="flex:1">切為觀戰</button>
-              <button class="btn primary" id="btnMpStartMatch" style="flex:1">房主開始 / 重置</button>
-              <button class="btn danger" id="btnMpLeave">離開</button>
+  <!-- ==================== 4. RESEARCH LAB & BENCHMARK ==================== -->
+  <section id="screenLab" class="screen hidden">
+    <div class="page-wrap">
+      <div class="topbar">
+        <div class="row-flex">
+          <button class="btn sm" id="btnLabBackHome">← 回首頁大廳</button>
+          <strong>🔬 專題實驗室：PID Benchmark 與 2D/Python 成果</strong>
+        </div>
+        <div class="row-flex">
+          <a class="btn green sm" id="labDemoLink" href="../../demo.html">💥 開啟 2D 雙機慢動作展示</a>
+          <a class="btn sm" id="labCsvLink" href="../../results/metrics.csv" download>⬇ 下載實驗 metrics.csv</a>
+        </div>
+      </div>
+
+      <div class="section-card">
+        <div class="section-title">
+          <span>標準化 AI vs AI PID 比賽壓測（固定種子消除人為操作誤差）</span>
+          <span class="muted">1000 Hz 物理引擎離線高速運算</span>
+        </div>
+        <div class="choice-grid">
+          <label>
+            <span class="muted">比賽場地</span>
+            <select id="benchArenaId" style="margin-top:4px"></select>
+          </label>
+          <label>
+            <span class="muted">兩隊編制</span>
+            <select id="benchTeamSize" style="margin-top:4px">
+              <option value="1">1v1 單挑</option>
+              <option value="2">2v2 攻防</option>
+              <option value="3" selected>3v3 標準</option>
+              <option value="5">5v5 大場</option>
+            </select>
+          </label>
+          <label>
+            <span class="muted">紅隊 PID</span>
+            <select id="benchRedPid" style="margin-top:4px"></select>
+          </label>
+          <label>
+            <span class="muted">藍隊 PID</span>
+            <select id="benchBluePid" style="margin-top:4px"></select>
+          </label>
+          <label>
+            <span class="muted">壓測時長 (秒)</span>
+            <input id="benchDuration" type="number" min="15" max="180" step="15" value="45" style="margin-top:4px" />
+          </label>
+          <label>
+            <span class="muted">亂數種子 (Seed)</span>
+            <input id="benchSeed" type="number" value="20261216" style="margin-top:4px" />
+          </label>
+        </div>
+        <div class="row-flex">
+          <button class="btn primary lg" id="btnRunBenchmark">▶ 開始標準化壓測</button>
+          <div style="flex:1; min-width:200px">
+            <div class="progress-bar-bg"><div class="progress-bar-fill" id="benchProgressBar"></div></div>
+          </div>
+          <span class="muted" id="benchStatusText">選擇紅藍 PID 後執行，將自動跑完整場比賽並產出賽後指標。</span>
+        </div>
+      </div>
+
+      <div class="section-card">
+        <div class="row-between">
+          <div>
+            <strong>壓測結果與碰撞 Blackbox 波形分析</strong>
+            <span class="muted" id="labTelemetrySubtitle">（尚未執行壓測）</span>
+          </div>
+          <div class="row-flex">
+            <button class="btn sm" id="btnLabExportCsv">⬇ 匯出壓測 CSV</button>
+            <button class="btn sm" id="btnLabExportJson">⬇ 匯出完整 JSON</button>
+          </div>
+        </div>
+        <div style="overflow-x:auto">
+          <table class="metrics-table">
+            <thead>
+              <tr>
+                <th>機號</th><th>PID / 機型</th><th>進球/射門</th><th>攔截</th><th>平均回防</th><th>翻覆</th><th>機碰/框碰</th><th>平均恢復</th><th>最大傾角</th><th>二次反彈</th><th>凍結觸發</th><th>I飽和%</th><th>馬達飽和%</th><th>姿態RMS</th>
+              </tr>
+            </thead>
+            <tbody id="labMetricsTbody">
+              <tr><td colspan="14" class="muted" style="text-align:center">請點擊上方「開始標準化壓測」產生實驗對照數據。</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="blackbox-grid">
+          <div>
+            <div class="section-title" style="margin-bottom:6px"><span>關鍵碰撞事件清單</span></div>
+            <div class="collision-list" id="labCollisionList"><div class="muted">尚無碰撞紀錄。</div></div>
+          </div>
+          <div>
+            <div class="row-between" style="margin-bottom:6px">
+              <span style="font-size:13px; font-weight:700" id="labBlackboxTitle">Blackbox 波形</span>
+              <span class="muted">橘＝傾角(°) · 藍＝Roll角速度(°/s÷10) · 綠＝I項(mN·m÷5)</span>
+            </div>
+            <canvas class="blackbox-canvas" id="labBlackboxCanvas"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 5. FULLSCREEN 3D ARENA HUD ==================== -->
+  <section id="screenArena" class="arena-screen hidden">
+    <!-- Top Floating HUD -->
+    <div class="arena-top-hud">
+      <div class="row-flex hud-glass">
+        <button class="btn sm" id="btnArenaPause">⏸ 選單 (ESC)</button>
+        <span class="tag-pill" id="arenaModeBadge">FAI F9A-B · 3v3</span>
+      </div>
+
+      <div class="hud-glass scoreboard">
+        <span class="score-num score-red" id="hudScoreRed">0</span>
+        <span class="muted" style="font-weight:900">:</span>
+        <span class="score-num score-blue" id="hudScoreBlue">0</span>
+        <span class="tag-pill" id="hudSetWins">局分 0:0</span>
+        <span class="mono" id="hudClock" style="font-weight:800">第 1 局 · 練習無限</span>
+        <span class="retreat-pill hidden" id="hudRetreat">⚠ 退回中線中</span>
+      </div>
+
+      <div class="row-flex hud-glass">
+        <button class="btn sm" id="btnCamera">視角：球網正後方 (C)</button>
+        <button class="btn sm" id="btnFlightMode">Angle 自穩 (M)</button>
+        <button class="btn sm" id="btnToggleDrawer">📊 調參與數據</button>
+        <button class="btn sm primary" id="btnArenaSettings">⚙ Setting</button>
+      </div>
+    </div>
+
+    <!-- In-Arena Step-by-Step Onboarding Card -->
+    <div id="arenaOnboardingCard" class="onboarding-card hidden">
+      <div class="row-between">
+        <div class="row-flex">
+          <span class="tag-pill green" id="onboardStepBadge">導覽 1 / 4</span>
+          <strong id="onboardTitle">認識這座 3D 球場</strong>
+        </div>
+        <button class="btn sm" id="btnOnboardSkip">略過導覽</button>
+      </div>
+      <div class="onboarding-body" id="onboardBody"></div>
+      <div class="row-between">
+        <label class="row-flex muted" style="cursor:pointer">
+          <input type="checkbox" id="chkOnboardDontShow" />
+          <span>下次進場不再自動顯示</span>
+        </label>
+        <div class="row-flex">
+          <button class="btn sm" id="btnOnboardPrev">← 上一步</button>
+          <button class="btn primary sm" id="btnOnboardNext">下一步 →</button>
+          <button class="btn green sm hidden" id="btnOnboardFinish">🚀 開始自由飛行</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Countdown / Intermission Overlay -->
+    <div id="arenaCountdownOverlay" class="countdown-overlay hidden">
+      <div class="countdown-num" id="arenaCountdownText">3</div>
+      <div class="countdown-sub" id="arenaCountdownSub">地面起始區準備起飛...</div>
+    </div>
+
+    <!-- Goal Celebration Banner -->
+    <div id="arenaGoalBanner" class="goal-banner hidden">
+      <div class="goal-banner-title" id="goalBannerTitle">GOAL!!</div>
+      <div class="goal-banner-sub" id="goalBannerSub">紅隊進球！全隊請退回中線</div>
+    </div>
+
+    <!-- Drill / Tutorial Progress Card -->
+    <div id="arenaDrillHud" class="drill-hud hidden">
+      <div class="section-title">
+        <span id="arenaDrillTitle">挑戰關卡</span>
+      </div>
+      <div class="muted" id="arenaDrillStatus" style="color:var(--fg); font-weight:700"></div>
+      <button class="btn green sm hidden" id="btnArenaDrillNext">進入下一關 →</button>
+    </div>
+
+    <!-- Bottom HUD: Status Chips + Virtual Dual Sticks -->
+    <div class="arena-bottom-hud">
+      <div class="row-flex" style="flex-direction:column; align-items:flex-start; gap:6px">
+        <div class="hud-glass" id="hudEventBanner" style="font-size:12.5px; font-weight:700">就緒：🟢綠燈＝機頭、🟣粉紫燈棒＝機尾、🎗️尾端小緞帶＝進攻球 | 滑鼠拖曳視角 (V 歸位)</div>
+        <div class="hud-glass mono" id="hudPilotTelemetry" style="font-size:12px; font-weight:700">本機 (R1): 傾角 0.0° | I項 0.0 mN·m</div>
+      </div>
+
+      <div class="virtual-sticks-hud" id="virtualSticksHud">
+        <div class="row-flex">
+          <span class="arm-pill ok" id="vStickArmBadge">🔓 已解鎖</span>
+          <button class="btn sm amber hidden" id="btnVStickArm">🔓 點擊解鎖 (U)</button>
+        </div>
+        <div class="sticks-pair">
+          <div class="stick-box">
+            <div class="stick-pad"><div class="stick-knob" id="vStickLeftKnob"></div></div>
+            <span class="stick-label" id="vStickLeftLabel">左桿：油門 / 偏航 (美國手)</span>
+          </div>
+          <div class="stick-box">
+            <div class="stick-pad"><div class="stick-knob" id="vStickRightKnob"></div></div>
+            <span class="stick-label" id="vStickRightLabel">右桿：俯仰 / 滾轉 (美國手)</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Collapsible Right Drawer: PID Tuner + Telemetry & Blackbox -->
+    <aside id="arenaDrawer" class="arena-drawer hidden">
+      <div class="section-title">
+        <span>即時控制、調參與遙測</span>
+        <span class="muted" id="gamepadStatusBadge">⌨ 鍵盤</span>
+      </div>
+
+      <div class="row-flex">
+        <button class="btn primary sm" id="btnStartRestart">↺ 重開本場</button>
+        <button class="btn sm" id="btnPausePlay">⏸ 暫停</button>
+        <button class="btn danger sm" id="btnTestImpact">💥 撞擊測試</button>
+        <button class="btn sm" id="btnEndMatch">📊 結算數據</button>
+      </div>
+
+      <div class="section-card alt">
+        <label class="row-between">
+          <span class="muted">切換規則</span>
+          <select id="selRuleMode" style="width:205px">
+            <option value="practice">練習（無限時間＋3s 復位）</option>
+            <option value="match3x3">正規 F9A-B（3 局 × 3 分鐘）</option>
+            <option value="match1x1">快速局（1 局 × 60 秒）</option>
+          </select>
+        </label>
+        <label class="row-between">
+          <span class="muted">切換席位</span>
+          <select id="selPlayerSlot" style="width:205px"></select>
+        </label>
+        <label class="row-between">
+          <span class="muted">AI 積極度</span>
+          <select id="selAiAggression" style="width:205px">
+            <option value="low">溫和</option>
+            <option value="medium" selected>標準</option>
+            <option value="high">積極</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="section-card alt">
+        <div class="section-title">
+          <span>即時微調我方 PID</span>
+          <span class="mono muted" id="tunerTargetLabel">R1</span>
+        </div>
+        <label class="row-between">
+          <span class="muted">Angle P (<span class="mono" id="lblTunAngleP">12.0</span>)</span>
+          <input id="tunAngleP" type="range" min="4" max="20" step="0.5" value="12" style="width:155px" />
+        </label>
+        <label class="row-between">
+          <span class="muted">Rate P (<span class="mono" id="lblTunRateP">0.045</span>)</span>
+          <input id="tunRateP" type="range" min="0.005" max="0.450" step="0.002" value="0.045" style="width:155px" />
+        </label>
+        <label class="row-between">
+          <span class="muted">Rate I (<span class="mono" id="lblTunRateI">0.60</span>)</span>
+          <input id="tunRateI" type="range" min="0.00" max="3.00" step="0.02" value="0.60" style="width:155px" />
+        </label>
+        <label class="row-between">
+          <span class="muted">Rate D (<span class="mono" id="lblTunRateD">0.00050</span>)</span>
+          <input id="tunRateD" type="range" min="0.00000" max="0.01000" step="0.00005" value="0.00050" style="width:155px" />
+        </label>
+        <label class="row-between">
+          <span class="muted">撞後清除凍結 I 項 (0.15s)</span>
+          <input id="tunFreeze" type="checkbox" checked />
+        </label>
+      </div>
+
+      <div class="section-card alt">
+        <div class="section-title">
+          <span>賽後指標與 Blackbox</span>
+          <div class="row-flex">
+            <button class="btn sm" id="btnExportCsv">CSV</button>
+            <button class="btn sm" id="btnExportJson">JSON</button>
+          </div>
+        </div>
+        <div class="muted" id="telemetrySubtitle">點擊「結算數據」更新即時戰報</div>
+        <div style="overflow-x:auto">
+          <table class="metrics-table">
+            <thead>
+              <tr>
+                <th>機號</th><th>PID / 機型</th><th>進球/射門</th><th>攔截</th><th>回防</th><th>翻覆</th><th>碰/框</th><th>恢復</th><th>傾角</th><th>反彈</th><th>凍結</th><th>I飽%</th><th>馬達%</th><th>RMS</th>
+              </tr>
+            </thead>
+            <tbody id="metricsTbody">
+              <tr><td colspan="14" class="muted" style="text-align:center">尚無資料</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="collision-list" id="collisionList"><div class="muted">尚無碰撞紀錄。</div></div>
+        <div class="muted" id="blackboxTitle">Blackbox 波形：點選上方碰撞事件</div>
+        <canvas class="blackbox-canvas" id="blackboxCanvas"></canvas>
+      </div>
+    </aside>
+  </section>
+
+  <!-- ==================== MODALS ==================== -->
+  <div class="modal-backdrop hidden" id="pauseModal">
+    <div class="modal-box">
+      <div class="section-title"><span>⏸ 比賽暫停選單</span></div>
+      <button class="btn primary lg" id="btnPauseResume">▶ 繼續飛行</button>
+      <button class="btn lg" id="btnPauseRestart">↺ 重新開始本局</button>
+      <button class="btn lg" id="btnPauseGamepad">🎮 遙控器 / 軸向校準</button>
+      <button class="btn lg" id="btnPauseBackWizard">⚙ 返回 4 步驟選單更換場地／機種</button>
+      <button class="btn danger lg" id="btnPauseBackHome">🏠 離開回到首頁大廳</button>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="settingsModal">
+    <div class="modal-box wide">
+      <div class="row-between">
+        <span style="font-weight:900; font-size:17px">⚙ Setting 設定與新手指南中心</span>
+        <button class="btn sm" id="btnCloseSettings">✕ 關閉並繼續</button>
+      </div>
+
+      <div class="row-flex">
+        <button class="btn active" id="setTabGuide">📘 新手指南</button>
+        <button class="btn" id="setTabGamepad">🎮 遙控器校準</button>
+        <button class="btn" id="setTabControls">🕹 操控、場館與音效</button>
+      </div>
+
+      <!-- Tab 1: Beginner Guide & Tutorials -->
+      <div id="setPanelGuide" style="display:flex; flex-direction:column; gap:12px">
+        <div class="section-card alt">
+          <div class="row-between">
+            <div>
+              <strong>看著目前 3D 球場一步步操作導覽</strong>
+              <div class="muted">可隨時重播場內步驟引導（含機頭／小緞帶方向、起飛操作與進球退回中線說明）。</div>
+            </div>
+            <button class="btn green sm" id="btnRestartOnboarding">▶ 啟動場內一步步導覽</button>
+          </div>
+        </div>
+
+        <div class="section-card alt">
+          <div class="section-title"><span>無人機足球場地與規則圖解</span></div>
+          <div id="rulesDiagramHost"></div>
+          <div class="choice-grid three">
+            <div class="section-card">
+              <strong>1. 球頭與尾端小緞帶辨識</strong>
+              <span class="muted">🟢 綠燈＋尖錐＝機頭 (+X)；🟣 粉紫燈棒＝機尾；🎗️ <strong>攻擊球機尾下方綁有飄動雙色小緞帶</strong>，攻守與頭尾方向一眼分辨！</span>
+            </div>
+            <div class="section-card">
+              <strong>2. 整球穿框計分</strong>
+              <span class="muted">只有正面完整飛出對方球門背面才得分，半顆球或背面穿入不計分。</span>
+            </div>
+            <div class="section-card">
+              <strong>3. 進球退回中線</strong>
+              <span class="muted">進球方必須全員退回自己半場才能再度攻門得分。</span>
             </div>
           </div>
         </div>
 
-        <!-- Live Custom PID Tuner for Local Pilot -->
-        <div class="section-card">
+        <div class="section-card alt">
           <div class="section-title">
-            <span>即時微調我方 PID</span>
-            <span class="mono muted" id="tunerTargetLabel">R1</span>
+            <span>🎓 3 關手把手實戰訓練</span>
+            <span class="muted">點選即可直接在此場地展開教學挑戰</span>
           </div>
-          <label class="row-between">
-            <span>Angle P (<span class="mono" id="lblTunAngleP">12.0</span>)</span>
-            <input id="tunAngleP" type="range" min="4" max="20" step="0.5" value="12" style="width:155px" />
-          </label>
-          <label class="row-between">
-            <span>Rate P (<span class="mono" id="lblTunRateP">0.045</span>)</span>
-            <input id="tunRateP" type="range" min="0.005" max="0.080" step="0.001" value="0.045" style="width:155px" />
-          </label>
-          <label class="row-between">
-            <span>Rate I (<span class="mono" id="lblTunRateI">0.60</span>)</span>
-            <input id="tunRateI" type="range" min="0.00" max="1.00" step="0.02" value="0.60" style="width:155px" />
-          </label>
-          <label class="row-between">
-            <span>Rate D (<span class="mono" id="lblTunRateD">0.00050</span>)</span>
-            <input id="tunRateD" type="range" min="0.00000" max="0.00150" step="0.00005" value="0.00050" style="width:155px" />
-          </label>
-          <label class="row-between">
-            <span>撞後清除凍結 I 項 (0.15s)</span>
-            <input id="tunFreeze" type="checkbox" checked />
-          </label>
+          <div class="choice-grid three" id="tutorialStageGrid"></div>
         </div>
-      </aside>
-    </div>
+      </div>
 
-    <!-- Post-Match Telemetry & Blackbox Inspector -->
-    <section class="telemetry-card">
-      <div class="row-between">
-        <div>
-          <span style="font-weight:700; font-size:14px">賽後比賽指標與碰撞 Blackbox 分析</span>
-          <span class="muted" id="telemetrySubtitle">（可隨時按「結算賽後數據」更新最新對戰紀錄）</span>
+      <!-- Tab 2: Gamepad Auto-Detect & Calibration -->
+      <div id="setPanelGamepad" class="hidden" style="display:flex; flex-direction:column; gap:12px">
+        <div class="section-title">
+          <span>🎮 USB ELRS / EdgeTX / PS5 / Xbox 自動偵測與軸向設定</span>
+          <span class="tag-pill" id="gpWizStatus">等待偵測</span>
         </div>
         <div class="row-flex">
-          <button class="btn" id="btnExportCsv">⬇ 匯出 CSV (論文製圖)</button>
-          <button class="btn" id="btnExportJson">⬇ 匯出完整 JSON</button>
+          <button class="btn primary sm" id="btnGpAutoDetect">✨ 一鍵自動偵測四軸對應</button>
+          <button class="btn sm" id="btnGpWizLayoutM2">美國手 (Mode 2)</button>
+          <button class="btn sm" id="btnGpWizLayoutM1">日本手 (Mode 1)</button>
+          <button class="btn sm" id="btnGpWizReset">恢復預設</button>
         </div>
-      </div>
-
-      <div style="overflow-x:auto">
-        <table class="metrics-table" id="metricsTable">
-          <thead>
-            <tr>
-              <th>機號</th>
-              <th>PID / 機型</th>
-              <th>進球/射門</th>
-              <th>攔截</th>
-              <th>平均回防</th>
-              <th>翻覆</th>
-              <th>機碰/框碰</th>
-              <th>平均恢復</th>
-              <th>最大傾角</th>
-              <th>二次反彈</th>
-              <th>凍結觸發</th>
-              <th>I飽和%</th>
-              <th>馬達飽和%</th>
-              <th>姿態RMS</th>
-            </tr>
-          </thead>
-          <tbody id="metricsTbody">
-            <tr><td colspan="14" class="muted" style="text-align:center">尚無結算資料，開始飛行後點擊「結算賽後數據」或執行 Benchmark。</td></tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div class="blackbox-grid">
-        <div>
-          <div class="section-title" style="margin-bottom:6px">
-            <span>關鍵碰撞事件清單（點擊檢視波形）</span>
+        <div class="section-card alt" id="gpAutoPrompt">
+          提示：請先接上 USB ELRS/EdgeTX（HID 模式）或藍牙連接 PS5/Xbox 手把，任意撥動搖桿喚醒後再按「一鍵自動偵測」。
+        </div>
+        <div class="choice-grid">
+          <div class="section-card alt">
+            <div id="gpWizardAxisRows" style="display:flex; flex-direction:column; gap:8px"></div>
+            <label class="row-between" style="margin-top:8px">
+              <span class="muted">死區 (Deadzone)：<strong id="lblGpWizDeadzone">0.05</strong></span>
+              <input id="gpWizDeadzone" type="range" min="0.00" max="0.20" step="0.01" value="0.05" style="width:170px" />
+            </label>
           </div>
-          <div class="collision-list" id="collisionList">
-            <div class="muted">目前尚未紀錄碰撞事件。</div>
+          <div class="section-card alt" style="align-items:center; justify-content:center">
+            <strong>即時雙搖桿測試</strong>
+            <div class="sticks-pair">
+              <div class="stick-box">
+                <div class="stick-pad"><div class="stick-knob" id="gpPreviewLeftKnob"></div></div>
+                <span class="stick-label" id="gpPreviewLeftLabel">左桿：油門 / 偏航</span>
+              </div>
+              <div class="stick-box">
+                <div class="stick-pad"><div class="stick-knob" id="gpPreviewRightKnob"></div></div>
+                <span class="stick-label" id="gpPreviewRightLabel">右桿：俯仰 / 滾轉</span>
+              </div>
+            </div>
           </div>
         </div>
+      </div>
 
-        <div>
-          <div class="row-between" style="margin-bottom:6px">
-            <span style="font-size:13px; font-weight:700" id="blackboxTitle">Blackbox 波形：請點選左側碰撞事件</span>
-            <span class="muted">橘線＝傾角(°) · 藍線＝Roll角速度(°/s÷10) · 綠線＝I項(mN·m÷5)</span>
-          </div>
-          <canvas id="blackboxCanvas"></canvas>
+      <!-- Tab 3: Controls, Theme & Audio -->
+      <div id="setPanelControls" class="hidden" style="display:flex; flex-direction:column; gap:12px">
+        <div class="section-card alt">
+          <label class="row-between">
+            <span>介面深淺色模式</span>
+            <select id="setColorMode" style="width:240px">
+              <option value="system">🌓 跟隨系統（依 Windows / 系統自動切換）</option>
+              <option value="light">☀️ 明亮淺色運動風</option>
+              <option value="dark">🌙 深邃競技深色風</option>
+            </select>
+          </label>
+          <label class="row-between">
+            <span>即時切換場館風格</span>
+            <select id="setVenueTheme" style="width:240px">
+              <option value="gymnasium">☀️ 大學室內體育館（楓木看台）</option>
+              <option value="esports">⚡ 炫彩電競舞台館（懸空大螢幕）</option>
+              <option value="lab">🔬 明亮科技飛控實驗室</option>
+            </select>
+          </label>
+          <label class="row-between">
+            <span>油門控制方式</span>
+            <select id="setThrottleMode" style="width:240px">
+              <option value="alt_hold">新手自動定高 (Alt-Hold)</option>
+              <option value="manual">比賽真實手動油門＋內八解鎖</option>
+            </select>
+          </label>
+          <label class="row-between">
+            <span>飛控姿態模式</span>
+            <select id="setFlightMode" style="width:240px">
+              <option value="angle">Angle 自穩模式（鬆桿自動回平）</option>
+              <option value="acro">Acro 競技手動模式（純角速度）</option>
+            </select>
+          </label>
+          <label class="row-between">
+            <span>遙控器搖桿配置</span>
+            <select id="setStickLayout" style="width:240px">
+              <option value="mode2">Mode 2 美國手（左油門 / 右俯仰滾轉）</option>
+              <option value="mode1">Mode 1 日本手（右油門 / 左俯仰偏航）</option>
+            </select>
+          </label>
+          <label class="row-between">
+            <span>顯示球頭方向輔助指針＋地面投影 (H)</span>
+            <input id="chkOrientAssist" type="checkbox" checked />
+          </label>
+          <label class="row-between">
+            <span>顯示畫面底部即時虛擬雙搖桿</span>
+            <input id="chkShowVirtualSticks" type="checkbox" checked />
+          </label>
+          <label class="row-between">
+            <span>每次選完場地進場時自動顯示新手導覽</span>
+            <input id="chkAutoOnboarding" type="checkbox" checked />
+          </label>
         </div>
-      </div>
-    </section>
-  </div>
 
-  <!-- Gamepad Calibration Modal -->
-  <div class="modal-backdrop hidden" id="gamepadModal">
-    <div class="modal-box">
-      <div class="row-between">
-        <span style="font-weight:700; font-size:15px">🎮 USB 遙控器 / Gamepad 校準 (Mode 2)</span>
-        <button class="btn" id="btnCloseGamepad">✕</button>
-      </div>
-      <div class="muted" id="gpDetectName">未偵測到實體搖桿。請接上 USB ELRS/EdgeTX 遙控器並撥動任一搖桿。</div>
-      <div id="gpAxisRows" style="display:flex; flex-direction:column; gap:8px"></div>
-      <div class="row-between">
-        <span class="muted">死區 (Deadzone)：<span id="lblDeadzone">0.05</span></span>
-        <input id="gpDeadzone" type="range" min="0.00" max="0.20" step="0.01" value="0.05" style="width:180px" />
-      </div>
-      <div class="row-flex" style="justify-content:flex-end">
-        <button class="btn" id="btnResetGamepad">恢復預設軸向</button>
-        <button class="btn primary" id="btnSaveGamepad">儲存並關閉</button>
+        <div class="section-card alt">
+          <div class="section-title"><span>🔊 音效與效能設定</span></div>
+          <label class="row-between">
+            <span>靜音所有遊戲音效（按鈕 / 哨音 / 撞擊 / 進球）</span>
+            <input id="chkAudioMute" type="checkbox" />
+          </label>
+          <label class="row-between">
+            <span>主音量 (<span class="mono" id="lblAudioVolume">65%</span>)</span>
+            <input id="rngAudioVolume" type="range" min="0" max="1" step="0.05" value="0.65" style="width:200px" />
+          </label>
+          <label class="row-between">
+            <span>（選用）開啟持續馬達變頻嗡鳴聲</span>
+            <input id="chkMotorHum" type="checkbox" />
+          </label>
+          <label class="row-between">
+            <span>省電模式（停用飛行尾跡線與即時陰影，減少粒子數）</span>
+            <input id="chkLowPowerMode" type="checkbox" />
+          </label>
+        </div>
       </div>
     </div>
   </div>

@@ -1,11 +1,13 @@
 /**
- * input.mjs — 瀏覽器 Gamepad API（USB ELRS / EdgeTX 美國手 Mode 2 + 校準）與鍵盤操作
+ * input.mjs — 瀏覽器 Gamepad API（USB ELRS / EdgeTX / PS5 / Xbox Mode 1/2 + 自動偵測）與鍵盤操作
  */
 
-const STORAGE_KEY = "arena_sim_gamepad_cal_v1";
+const STORAGE_KEY_V2 = "arena_sim_gamepad_cal_v2";
+const STORAGE_KEY_V1 = "arena_sim_gamepad_cal_v1";
 
 const DEFAULT_CAL = {
   deadzone: 0.05,
+  stickLayout: "mode2", // 'mode2' | 'mode1'
   axes: {
     throttle: { index: 1, invert: true },
     yaw: { index: 0, invert: false },
@@ -18,8 +20,11 @@ export class PilotInput {
   constructor() {
     this.keys = new Set();
     this.flightMode = "angle"; // 'angle' | 'acro'
+    this.throttleMode = "alt_hold"; // 'alt_hold' | 'manual'
     this.cal = this._loadCalibration();
+    this.stickLayout = this.cal.stickLayout || "mode2";
     this.activeGamepadId = null;
+    this._armPulseUntil = 0;
 
     this._onKeyDown = (e) => {
       if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)) return;
@@ -38,33 +43,74 @@ export class PilotInput {
 
   _loadCalibration() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && parsed.axes) return parsed;
+      const rawV2 = localStorage.getItem(STORAGE_KEY_V2);
+      if (rawV2) {
+        const parsed = JSON.parse(rawV2);
+        if (parsed && parsed.axes) {
+          return {
+            deadzone: Number(parsed.deadzone ?? 0.05),
+            stickLayout: parsed.stickLayout === "mode1" ? "mode1" : "mode2",
+            axes: { ...DEFAULT_CAL.axes, ...parsed.axes },
+          };
+        }
+      }
+      const rawV1 = localStorage.getItem(STORAGE_KEY_V1);
+      if (rawV1) {
+        const parsed = JSON.parse(rawV1);
+        if (parsed && parsed.axes) {
+          return {
+            deadzone: Number(parsed.deadzone ?? 0.05),
+            stickLayout: "mode2",
+            axes: { ...DEFAULT_CAL.axes, ...parsed.axes },
+          };
+        }
       }
     } catch {
-      // ignore
+      // ignore storage errors
     }
     return JSON.parse(JSON.stringify(DEFAULT_CAL));
   }
 
   saveCalibration() {
+    this.cal.stickLayout = this.stickLayout;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.cal));
+      localStorage.setItem(STORAGE_KEY_V2, JSON.stringify(this.cal));
     } catch {
-      // ignore
+      // ignore storage errors
     }
   }
 
   resetCalibration() {
+    const keepLayout = this.stickLayout;
     this.cal = JSON.parse(JSON.stringify(DEFAULT_CAL));
+    this.cal.stickLayout = keepLayout;
     this.saveCalibration();
+  }
+
+  setStickLayout(layout) {
+    this.stickLayout = layout === "mode1" ? "mode1" : "mode2";
+    this.cal.stickLayout = this.stickLayout;
+    this.saveCalibration();
+    return this.stickLayout;
+  }
+
+  setThrottleMode(mode) {
+    this.throttleMode = mode === "manual" ? "manual" : "alt_hold";
+    return this.throttleMode;
+  }
+
+  setFlightMode(mode) {
+    this.flightMode = mode === "acro" ? "acro" : "angle";
+    return this.flightMode;
   }
 
   toggleFlightMode() {
     this.flightMode = this.flightMode === "angle" ? "acro" : "angle";
     return this.flightMode;
+  }
+
+  triggerArm(durationMs = 600) {
+    this._armPulseUntil = performance.now() + durationMs;
   }
 
   _applyDeadzone(v) {
@@ -86,27 +132,73 @@ export class PilotInput {
     return null;
   }
 
+  snapshotRawAxes() {
+    const gp = this.getConnectedGamepad();
+    if (!gp) return null;
+    return [...gp.axes];
+  }
+
+  detectAxisMove(baseline, threshold = 0.45) {
+    const gp = this.getConnectedGamepad();
+    if (!gp || !baseline) return null;
+    let bestIdx = -1;
+    let bestAbs = 0;
+    let bestDelta = 0;
+    const count = Math.min(gp.axes.length, baseline.length);
+    for (let i = 0; i < count; i++) {
+      const delta = gp.axes[i] - baseline[i];
+      const absD = Math.abs(delta);
+      if (absD > threshold && absD > bestAbs) {
+        bestAbs = absD;
+        bestIdx = i;
+        bestDelta = delta;
+      }
+    }
+    if (bestIdx < 0) return null;
+    // 使用者依指示將搖桿「推高 / 推前 / 推右」時，若原始軸變負，則需反轉
+    return {
+      index: bestIdx,
+      invert: bestDelta < 0,
+      delta: bestDelta,
+    };
+  }
+
   readStick() {
     let throttle = 0;
     let yaw = 0;
     let pitch = 0;
     let roll = 0;
 
-    // 1. 鍵盤操作（W/S 油門升降、A/D 偏航、方向鍵或 I/J/K/L 俯仰滾轉）
-    if (this.keys.has("KeyW") || this.keys.has("Space")) throttle += 1;
-    if (this.keys.has("KeyS") || this.keys.has("ShiftLeft")) throttle -= 1;
-    if (this.keys.has("KeyA")) yaw += 1;
-    if (this.keys.has("KeyD")) yaw -= 1;
+    // 1. 鍵盤操作（依美國手 Mode 2 / 日本手 Mode 1 自動切換升降與前後）
+    if (this.stickLayout === "mode1") {
+      // Mode 1 日本手：左手 W/S=Pitch，A/D=Yaw；右手 上下/IK=Throttle，左右/JL=Roll
+      if (this.keys.has("KeyW")) pitch += 1;
+      if (this.keys.has("KeyS")) pitch -= 1;
+      if (this.keys.has("KeyA")) yaw += 1;
+      if (this.keys.has("KeyD")) yaw -= 1;
 
-    if (this.keys.has("ArrowUp") || this.keys.has("KeyI")) pitch += 1;
-    if (this.keys.has("ArrowDown") || this.keys.has("KeyK")) pitch -= 1;
-    if (this.keys.has("ArrowRight") || this.keys.has("KeyL")) roll += 1;
-    if (this.keys.has("ArrowLeft") || this.keys.has("KeyJ")) roll -= 1;
+      if (this.keys.has("ArrowUp") || this.keys.has("KeyI") || this.keys.has("Space")) throttle += 1;
+      if (this.keys.has("ArrowDown") || this.keys.has("KeyK") || this.keys.has("ShiftLeft")) throttle -= 1;
+      if (this.keys.has("ArrowRight") || this.keys.has("KeyL")) roll += 1;
+      if (this.keys.has("ArrowLeft") || this.keys.has("KeyJ")) roll -= 1;
+    } else {
+      // Mode 2 美國手：左手 W/S=Throttle，A/D=Yaw；右手 上下/IK=Pitch，左右/JL=Roll
+      if (this.keys.has("KeyW") || this.keys.has("Space")) throttle += 1;
+      if (this.keys.has("KeyS") || this.keys.has("ShiftLeft")) throttle -= 1;
+      if (this.keys.has("KeyA")) yaw += 1;
+      if (this.keys.has("KeyD")) yaw -= 1;
 
-    // 2. Gamepad API 疊加（若有接 USB 遙控器）
+      if (this.keys.has("ArrowUp") || this.keys.has("KeyI")) pitch += 1;
+      if (this.keys.has("ArrowDown") || this.keys.has("KeyK")) pitch -= 1;
+      if (this.keys.has("ArrowRight") || this.keys.has("KeyL")) roll += 1;
+      if (this.keys.has("ArrowLeft") || this.keys.has("KeyJ")) roll -= 1;
+    }
+
+    // 2. Gamepad API 疊加
     const gp = this.getConnectedGamepad();
     if (gp) {
       const readAxis = (cfg) => {
+        if (!cfg) return 0;
         const raw = gp.axes[cfg.index] ?? 0;
         const val = cfg.invert ? -raw : raw;
         return this._applyDeadzone(Math.max(-1, Math.min(1, val)));
@@ -122,12 +214,31 @@ export class PilotInput {
       if (Math.abs(gRol) > Math.abs(roll)) roll = gRol;
     }
 
+    throttle = Math.max(-1, Math.min(1, throttle));
+    yaw = Math.max(-1, Math.min(1, yaw));
+    pitch = Math.max(-1, Math.min(1, pitch));
+    roll = Math.max(-1, Math.min(1, roll));
+
+    const armCmd = this.keys.has("KeyU") || performance.now() < this._armPulseUntil;
+
+    // 虛擬雙搖桿對應螢幕座標：leftX (-yaw 朝右), leftY (上為正), rightX (roll), rightY (上為正)
+    const leftX = -yaw;
+    const leftY = this.stickLayout === "mode1" ? pitch : throttle;
+    const rightX = roll;
+    const rightY = this.stickLayout === "mode1" ? throttle : pitch;
+
     return {
-      throttle: Math.max(-1, Math.min(1, throttle)),
-      yaw: Math.max(-1, Math.min(1, yaw)),
-      pitch: Math.max(-1, Math.min(1, pitch)),
-      roll: Math.max(-1, Math.min(1, roll)),
+      throttle,
+      yaw,
+      pitch,
+      roll,
       mode: this.flightMode,
+      throttleMode: this.throttleMode,
+      armCmd,
+      leftX,
+      leftY,
+      rightX,
+      rightY,
     };
   }
 }

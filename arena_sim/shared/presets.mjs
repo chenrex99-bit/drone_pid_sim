@@ -138,11 +138,13 @@ export const ALT_PID = {
 function makeArenaSpec(spec) {
   const goalRadius = Number(((spec.goalInnerRadius + spec.goalOuterRadius) * 0.5).toFixed(4));
   const goalTubeRadius = Number(((spec.goalOuterRadius - spec.goalInnerRadius) * 0.5).toFixed(4));
+  const ballDiameterCm = spec.ballDiameterCm || 20;
   return {
     ...spec,
     goalRadius,
     goalTubeRadius,
-    ballRadius: 0.1,
+    ballDiameterCm,
+    ballRadius: ballDiameterCm / 200,
     setDuration: 180.0,
     totalSets: 3,
     dt: 0.001,
@@ -154,7 +156,7 @@ export const ARENA_CATALOG = {
     id: "fai_f9ab",
     name: "FAI F9A-B / 台灣天穹盃標準場",
     shortName: "F9A-B (6×3×3m)",
-    description: "台灣校園與 F9A-B 3v3 主流賽事規格，40 cm 淨空球門內徑",
+    description: "台灣校園與 F9A-B 3v3 主流賽事規格，40 cm 淨空球門內徑（限 20cm 球機）",
     length: 6.0,
     width: 3.0,
     height: 3.0,
@@ -163,6 +165,8 @@ export const ARENA_CATALOG = {
     goalInnerRadius: 0.2,
     goalOuterRadius: 0.35,
     goalDepth: 0.1,
+    ballDiameterCm: 20,
+    allowedDrones: ["brushed_1020", "brushless_f9ab"],
     recommendedDrone: "brushless_f9ab",
     recommendedTeamSize: 3,
   }),
@@ -170,7 +174,7 @@ export const ARENA_CATALOG = {
     id: "fida_c20",
     name: "FIDA Class 20 國際標準場",
     shortName: "FIDA C20 (8×4×3m)",
-    description: "30 cm 緊湊球門內徑，20 cm 球機僅餘 10 cm 淨空餘裕，考驗精準射門",
+    description: "30 cm 緊湊球門內徑，20 cm 球機僅餘 10 cm 淨空餘裕（限 20cm 球機）",
     length: 8.0,
     width: 4.0,
     height: 3.0,
@@ -179,6 +183,8 @@ export const ARENA_CATALOG = {
     goalInnerRadius: 0.15,
     goalOuterRadius: 0.25,
     goalDepth: 0.1,
+    ballDiameterCm: 20,
+    allowedDrones: ["brushed_1020", "brushless_f9ab"],
     recommendedDrone: "brushless_f9ab",
     recommendedTeamSize: 3,
   }),
@@ -186,7 +192,7 @@ export const ARENA_CATALOG = {
     id: "fai_f9aa",
     name: "FAI F9A-A / Class 40 大型職業場",
     shortName: "F9A-A (14×7×5m)",
-    description: "國際 5v5 與 40 cm 重型球機專用大場館，60 cm 淨空大球門",
+    description: "國際 5v5 與 40 cm 重型球機專用大場館，60 cm 淨空大球門（限 40cm 球機）",
     length: 14.0,
     width: 7.0,
     height: 5.0,
@@ -195,6 +201,8 @@ export const ARENA_CATALOG = {
     goalInnerRadius: 0.3,
     goalOuterRadius: 0.5,
     goalDepth: 0.12,
+    ballDiameterCm: 40,
+    allowedDrones: ["heavy_c40"],
     recommendedDrone: "heavy_c40",
     recommendedTeamSize: 5,
   }),
@@ -203,6 +211,27 @@ export const ARENA_CATALOG = {
 export function resolveArenaConfig(arenaId = "fai_f9ab") {
   const base = ARENA_CATALOG[arenaId] || ARENA_CATALOG.fai_f9ab;
   return { ...base };
+}
+
+export function getAllowedDronesForArena(arenaId = "fai_f9ab") {
+  const arena = resolveArenaConfig(arenaId);
+  const allowed = arena.allowedDrones || ["brushed_1020", "brushless_f9ab"];
+  return allowed.map((id) => DRONE_CATALOG[id]).filter(Boolean);
+}
+
+export function sanitizeDroneForArena(droneTypeOrQuadKey, arenaId = "fai_f9ab") {
+  const arena = resolveArenaConfig(arenaId);
+  const allowed = arena.allowedDrones || ["brushed_1020", "brushless_f9ab"];
+  const spec = resolveDroneSpec(droneTypeOrQuadKey);
+  if (allowed.includes(spec.id)) {
+    return spec;
+  }
+  return resolveDroneSpec(arena.recommendedDrone || allowed[0]);
+}
+
+export function getAllowedPidPresetsForArena(arenaId = "fai_f9ab") {
+  const allowedQuadKeys = new Set(getAllowedDronesForArena(arenaId).map((d) => d.quadKey));
+  return Object.keys(PID_SETS).filter((key) => allowedQuadKeys.has(PID_SETS[key].quadKey));
 }
 
 export const ARENA = ARENA_CATALOG.fai_f9ab;

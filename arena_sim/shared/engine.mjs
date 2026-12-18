@@ -10,6 +10,7 @@ import {
   resolveArenaConfig,
   resolveDroneSpec,
   resolvePidConfig,
+  sanitizeDroneForArena,
 } from "./presets.mjs";
 import {
   DeterministicRng,
@@ -83,15 +84,26 @@ export class ArenaMatchEngine {
     const byId = new Map((slotConfigs || []).map((s) => [s.id, s]));
     this.drones = this.slotDefs.map((def) => {
       const sc = byId.get(def.id) || {};
-      const explicitDrone = sc.droneType ? resolveDroneSpec(sc.droneType) : null;
-      const defaultPreset = explicitDrone ? explicitDrone.defaultPidPreset : "C_手動調參+抗積分飽和";
-      const pid = resolvePidConfig(sc.pidPreset || defaultPreset, sc.pidOverrides || null);
+      const requestedSpec = sc.droneType
+        ? resolveDroneSpec(sc.droneType)
+        : sc.pidPreset
+        ? resolveDroneSpec(resolvePidConfig(sc.pidPreset).quadKey)
+        : null;
+      const droneSpec = sanitizeDroneForArena(
+        requestedSpec ? requestedSpec.id : this.arena.recommendedDrone,
+        this.arenaId
+      );
 
-      const resolvedQuadKey = explicitDrone ? explicitDrone.quadKey : pid.quadKey;
+      let pid = resolvePidConfig(sc.pidPreset || droneSpec.defaultPidPreset, sc.pidOverrides || null);
+      const pidSpec = resolveDroneSpec(pid.quadKey);
+      if (pidSpec.ballRadius !== droneSpec.ballRadius) {
+        pid = resolvePidConfig(droneSpec.defaultPidPreset, null);
+      }
+
+      const resolvedQuadKey = droneSpec.quadKey;
       pid.quadKey = resolvedQuadKey;
       const quadParams = QUAD_CATALOG[resolvedQuadKey] || QUAD_CATALOG.QUAD;
-      const droneSpec = explicitDrone || resolveDroneSpec(resolvedQuadKey);
-      const radius = Number(quadParams.ballRadius || droneSpec.ballRadius || 0.1);
+      const radius = Number(quadParams.ballRadius || droneSpec.ballRadius || this.arena.ballRadius || 0.1);
 
       const quad = new Quadrotor6DoF(quadParams);
       const controller = new FlightController(pid, ALT_PID, quadParams, SENSOR, IMPACT_DETECT, this.dt);
