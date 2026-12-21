@@ -1,0 +1,325 @@
+% !TEX program = xelatex
+\documentclass[aspectratio=43, 10pt]{beamer}
+
+\usetheme{Madrid}
+\setbeamertemplate{navigation symbols}{}
+
+% Packages
+\usepackage{xeCJK}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{amsmath}
+\usepackage{tikz}
+\usepackage{xcolor}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric}
+
+\tikzset{
+  stage/.style={
+    rectangle, rounded corners=3pt, draw=#1!80!black, fill=#1!12,
+    text width=2.45cm, minimum height=0.68cm, align=center, font=\scriptsize\bfseries
+  },
+  box/.style={
+    rectangle, rounded corners=3pt, draw=#1!80!black, fill=#1!10,
+    text width=2.55cm, minimum height=0.72cm, align=center, font=\scriptsize
+  },
+  arr/.style={->, >=Stealth, thick, draw=gray!70}
+}
+
+% Traditional Chinese fonts: Overleaf XeLaTeX (Noto Sans CJK TC) -> Windows fallback (Microsoft JhengHei) -> FandolHei
+\IfFontExistsTF{Noto Sans CJK TC}{
+  \setCJKmainfont[AutoFakeBold=2.5, AutoFakeSlant=0.2]{Noto Sans CJK TC}
+  \setCJKsansfont[AutoFakeBold=2.5, AutoFakeSlant=0.2]{Noto Sans CJK TC}
+  \setCJKmonofont[AutoFakeBold=2.5, AutoFakeSlant=0.2]{Noto Sans CJK TC}
+}{
+  \IfFontExistsTF{Microsoft JhengHei}{
+    \setCJKmainfont[AutoFakeBold=2.5, AutoFakeSlant=0.2]{Microsoft JhengHei}
+    \setCJKsansfont[AutoFakeBold=2.5, AutoFakeSlant=0.2]{Microsoft JhengHei}
+    \setCJKmonofont[AutoFakeBold=2.5, AutoFakeSlant=0.2]{Microsoft JhengHei}
+  }{
+    \setCJKmainfont[AutoFakeBold=2.5, AutoFakeSlant=0.2]{FandolHei}
+    \setCJKsansfont[AutoFakeBold=2.5, AutoFakeSlant=0.2]{FandolHei}
+    \setCJKmonofont[AutoFakeBold=2.5, AutoFakeSlant=0.2]{FandolHei}
+  }
+}
+
+\graphicspath{{figures/}}
+
+% Global spacing & table tuning for 4:3
+\renewcommand{\arraystretch}{1.12}
+\setlength{\tabcolsep}{4pt}
+\setbeamertemplate{itemize items}[circle]
+\setbeamertemplate{enumerate items}[default]
+
+% Metadata
+\title[無人機足球 PID 與 3D 模擬器 2.0]{無人機足球機之 PID 調參比較與碰撞恢復控制研究}
+\subtitle{本週進度報告：3D 賽場模擬器 2.0 建置與伺服器部署}
+\author[陳彥竹 等]{報告組員：陳彥竹、黃士豪、李杰恩、杜宗翰\texorpdfstring{\\ \small }{，}指導老師：李金譚}
+\institute[金門大學電機系]{金門大學電機系}
+\date{2026 年 12 月 22 日}
+
+\begin{document}
+
+% ==============================================================================
+% Slide 1: 封面
+% ==============================================================================
+\begin{frame}
+  \titlepage
+\end{frame}
+
+% ==============================================================================
+% Slide 2: 本週進度總覽（12/15 – 12/22）
+% ==============================================================================
+\begin{frame}{本週進度總覽（12/15 -- 12/22）}{從單機 6-DoF 模擬推進至完整的 Web 3D 賽場模擬器 2.0 與多人部署}
+  \begin{center}
+    \begin{tikzpicture}[node distance=0.28cm]
+      \node[stage=gray] (t1) {12/15 上週起點\\Python + 2D 展示};
+      \node[stage=teal, right=of t1] (t2) {12/15 伺服器部署\\Docker + DGX};
+      \node[stage=blue, right=of t2] (t3) {12/16 模擬器 v1.0\\3D 場地 + 入口頁};
+      \node[stage=orange, right=of t3] (t4) {12/17--18 2.0 完工\\規格 / 特效 / 物理};
+      \draw[arr] (t1) -- (t2);
+      \draw[arr] (t2) -- (t3);
+      \draw[arr] (t3) -- (t4);
+    \end{tikzpicture}
+  \end{center}
+
+  \vspace{0.3em}
+  \begin{block}{\footnotesize 本週完成項目清單}
+    \scriptsize
+    \begin{tabular}{@{}lp{7.6cm}@{}}
+      \toprule
+      日期 & 主要成果 \\
+      \midrule
+      \textbf{12/15} & 完成學校伺服器（\texttt{peta1} / DGX）純 CPU Docker 部署（\texttt{nginx:alpine} + \texttt{python:3.12-slim}，對外 \texttt{10008} 埠），修正中文字型與 \texttt{results/} 403 權限問題。 \\
+      \textbf{12/16} & 開發 \textbf{Arena Sim v1.0}（3D 足球場、Node.js WebSocket 多人連線、AI 戰術角色與 Blackbox 波形匯出），新增 GitHub Pages 整合首頁 \texttt{index.html} 並更正場地規格。 \\
+      \textbf{12/17} & 撰寫 \textbf{Arena Sim 2.0 設計規格書}（\texttt{arena\_sim\_v2\_spec.md}），建置 Windows 免 Git 即時熱預覽器（\texttt{preview.bat}）並完成 Three.js \texttt{0.170.0} 本地離線化。 \\
+      \textbf{12/18} & 全面升級至 \textbf{Arena Sim 2.0}：三大官方場地與三大機種、精確球門 Torus 碰撞、運動遊戲風大廳、三種場館主題、Web Audio 音效、行動觸控與室內物理手感校正。 \\
+      \bottomrule
+    \end{tabular}
+  \end{block}
+
+  \vspace{0.2em}
+  \begin{alertblock}{\footnotesize 本週核心突破}
+    \scriptsize
+    將原本僅能觀察波形與 2D 碰撞的專題工具，升級為支援 \textbf{AI PID 標準化壓測}、\textbf{多人線上對戰}與\textbf{新手訓練教學}的整合型模擬平台。
+  \end{alertblock}
+\end{frame}
+
+% ==============================================================================
+% Slide 3: 系統架構與伺服器／線上部署
+% ==============================================================================
+\begin{frame}{系統架構與部署現況}{零建置原生 ES Modules 架構，統一支援本機預覽、GitHub Pages 與學校伺服器}
+  \begin{center}
+    \begin{tikzpicture}[node distance=0.45cm and 0.55cm]
+      \node[box=blue] (shared) {\textbf{共用核心 \texttt{shared/}}\\6-DoF 物理、PID、碰撞\\規則、AI、遙測 (1 kHz)};
+      \node[box=teal, right=of shared] (web) {\textbf{3D 前端 \texttt{web/}}\\Three.js 離線渲染\\音效、精靈選單、Blackbox};
+      \node[box=orange, below=of web] (srv) {\textbf{權威伺服器 \texttt{server/}}\\Node.js 22 + WebSocket\\60 Hz 同步與房間管理};
+      \node[box=purple, left=of srv] (py) {\textbf{Python 模擬核心}\\\texttt{run\_experiments.py}\\圖表與 \texttt{metrics.csv}};
+
+      \draw[arr] (shared) -- (web);
+      \draw[arr] (shared) -- (srv);
+      \draw[arr] (srv) -- node[right, font=\tiny]{WS 狀態快照} (web);
+      \draw[arr, dashed] (py) -- node[left, font=\tiny]{參數 1:1 同步} (shared);
+    \end{tikzpicture}
+  \end{center}
+
+  \vspace{0.25em}
+  \begin{columns}[T, onlytextwidth]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{\footnotesize 開發與部署管道}
+        \scriptsize
+        \begin{itemize}
+          \item \textbf{本機免 Git 熱預覽}：\texttt{preview.bat}（自動修正 \texttt{.mjs} MIME，存檔 0.3 s 自動刷新）。
+          \item \textbf{GitHub Pages 靜態展示}：提供大廳首頁、3D 單機/壓測與 2D 慢動作展示。
+          \item \textbf{學校伺服器 \texttt{peta1}（Port 10008）}：\texttt{docker-compose.yml} 整合 \texttt{web}、\texttt{arena} 與 \texttt{sim} 三容器，無需 GPU。
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{\footnotesize 反向代理與問題排除}
+        \scriptsize
+        \begin{itemize}
+          \item \texttt{/} $\rightarrow$ 整合大廳 \texttt{index.html}
+          \item \texttt{/arena/} $\rightarrow$ 3D 模擬器 2.0 前端
+          \item \texttt{/arena/ws} $\rightarrow$ 多人連線 WebSocket
+          \item \texttt{/demo.html}、\texttt{/results/} $\rightarrow$ 保留原展示與圖表
+          \item 已排除 Linux 圖表缺字（補上 \texttt{Noto Sans CJK TC}）與 \texttt{/results/} 403 權限問題（\texttt{chmod 755}）。
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% Slide 4: Arena Sim 2.0 核心引擎升級 — 場地與機種
+% ==============================================================================
+\begin{frame}{Arena Sim 2.0 核心引擎升級：場地與機種}{修正球門 Torus 內外徑幾何誤差，支援三大官方場地與三大實戰機種}
+  \begin{block}{\footnotesize 3 大官方場地規格（\texttt{ARENA\_CATALOG}）}
+    \centering
+    \scriptsize
+    \begin{tabular}{llccc}
+      \toprule
+      場地 ID & 名稱 & 長 $\times$ 寬 $\times$ 高 (m) & 球門內徑 / 外徑 & 換算 $R_{\text{center}} / r_{\text{tube}}$ \\
+      \midrule
+      \texttt{fai\_f9ab} & FAI F9A-B / 台灣天穹盃 & $6.0 \times 3.0 \times 3.0$ & 40 cm / 70 cm & 0.275 / 0.075 m \\
+      \texttt{fida\_c20} & FIDA Class 20 國際標準 & $8.0 \times 4.0 \times 3.0$ & 30 cm / 50 cm & 0.200 / 0.050 m \\
+      \texttt{fai\_f9aa} & FAI F9A-A / Class 40 大場 & $14.0 \times 7.0 \times 5.0$ & 60 cm / 100 cm & 0.400 / 0.100 m \\
+      \bottomrule
+    \end{tabular}
+    \vspace{0.15em}
+    \raggedright\tiny
+    ※ 修正舊版將外緣半徑誤當圓環中心半徑之問題：統一以 $R_{\text{center}}=(R_{\text{in}}+R_{\text{out}})/2$、$r_{\text{tube}}=(R_{\text{out}}-R_{\text{in}})/2$ 計算真實淨空。
+  \end{block}
+
+  \vspace{0.25em}
+  \begin{block}{\footnotesize 3 大實戰機種規格（\texttt{presets.json}，新增 F 組重型球機）}
+    \centering
+    \scriptsize
+    \begin{tabular}{llcccc}
+      \toprule
+      機種 / 組別 & 規格定位 & 球徑 & 全機重 & 單顆最大推力 & 馬達延遲 $\tau$ \\
+      \midrule
+      \texttt{brushed\_1020}（E 組） & 天穹 2S 有刷入門機 & 20 cm & 0.10 kg & 0.60 N & 40 ms \\
+      \texttt{brushless\_f9ab}（A--D） & F9A-B 4S 無刷競技機 & 20 cm & 0.28 kg & 4.00 N & 20 ms \\
+      \textbf{\texttt{heavy\_c40}（F 組）} & Class 40 6S 大型重型機 & 40 cm & 1.15 kg & 12.5 N & 25 ms \\
+      \bottomrule
+    \end{tabular}
+  \end{block}
+
+  \vspace{0.15em}
+  \begin{alertblock}{\footnotesize 控制與參數同步}
+    \scriptsize
+    \texttt{presets.json} 已與 Python 版 \texttt{config.py} 參數 1:1 對齊，並新增 \texttt{F\_Class40重型機}（啟用 \texttt{impact\_iterm\_freeze} 抗積分飽和）。
+  \end{alertblock}
+\end{frame}
+
+% ==============================================================================
+% Slide 5: 物理碰撞、規則狀態機與遙測升級
+% ==============================================================================
+\begin{frame}{物理碰撞、規則狀態機與遙測升級}{貼近真實賽場力學與比賽判罰，確保 AI Benchmark 與 Blackbox 數據可信度}
+  \begin{columns}[T, onlytextwidth]
+    \begin{column}{0.49\textwidth}
+      \begin{block}{\footnotesize 3D 剛體碰撞與物理校正}
+        \scriptsize
+        \begin{itemize}
+          \item \textbf{球籠互撞}：依真實質量比計算動量衝量，並由切向摩擦產生偏心角速度突變 $\Delta\omega$。
+          \item \textbf{護網與球門框}：動態場地牆界反彈、Torus 球門框精確內外徑與吊桿碰撞。
+          \item \textbf{室內物理微調}：依實飛手感校正阻尼與 \textbf{RC Expo} 操控曲線預設。
+          \item \textbf{操控模式}：支援新手自動定高（Alt-Hold）與比賽手動油門＋內八解鎖（Manual + Arming）。
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \begin{block}{\footnotesize 比賽規則與科學遙測}
+        \scriptsize
+        \begin{itemize}
+          \item \textbf{正規賽制}：整球完全穿越球門背面才計分、三戰兩勝局分制、進球後全隊退回中線重置。
+          \item \textbf{多元模式}：4 種單人特訓（自由飛行、連續穿環、罰球射門、側風撞擊生存）與 \textbf{1v1--5v5} 團體賽。
+          \item \textbf{AI PID 壓測}：固定亂數種子，AI 輸出標準遙控桿量驅動不同 PID 組對戰。
+          \item \textbf{Blackbox 與指標修正}：修正 Acro 模式 \texttt{attRmsDeg} 誤差計算，支援碰撞前後 $\pm 0.4\text{ s}$ 波形檢視與 CSV/JSON 匯出。
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+
+  \vspace{0.25em}
+  \begin{exampleblock}{\footnotesize 實體遙控器相容性}
+    \scriptsize
+    透過瀏覽器 Gamepad API 支援 \textbf{ELRS/EdgeTX}、PS5、Xbox 手把自動偵測校準精靈與 \textbf{Mode 1（日本手）／Mode 2（美國手）} 即時切換，亦支援鍵盤與手機／平板橫向觸控操控。
+  \end{exampleblock}
+\end{frame}
+
+% ==============================================================================
+% Slide 6: 互動介面、視覺化與體驗優化
+% ==============================================================================
+\begin{frame}{互動介面、視覺化與體驗優化}{兼具「專題展示感染力」與「新手易上手度」的運動遊戲風 3D 介面}
+  \begin{columns}[T, onlytextwidth]
+    \begin{column}{0.49\textwidth}
+      \begin{block}{\footnotesize 大廳流程與新手引導}
+        \scriptsize
+        \begin{itemize}
+          \item \textbf{4 步精靈選單}：模式 $\rightarrow$ 場地與場館風格 $\rightarrow$ 機種雷達圖與飛控組態 $\rightarrow$ 規則確認進場。
+          \item \textbf{外觀主題}：支援淺色／深色／跟隨系統模式，並保留「記住上次設定一鍵開飛」。
+          \item \textbf{新手訓練}：圖解規則、3 關手把手教學與場內可略過的一步步導覽。
+          \item \textbf{多人連線升級}：區分 \texttt{lobby}（準備態）與 \texttt{playing}（對戰態），新玩家加入不洗掉進行中比賽。
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \begin{block}{\footnotesize 3D 場館、特效與音效}
+        \scriptsize
+        \begin{itemize}
+          \item \textbf{3 種場館風格}：大學室內體育館、電競舞台館、科技飛控實驗室。
+          \item \textbf{視覺辨識強化}：機種五維能力雷達圖、紅藍攻擊手機尾\textbf{飄動雙色小緞帶}。
+          \item \textbf{動態賽場特效}：起始區 3-2-1 倒數光圈、進球粒子爆發、\textbf{0.8 s 球門發光}與頂部進球橫幅、護網波紋、球門彈簧晃動與變速螺旋槳。
+          \item \textbf{Web Audio 程序化音效}：零外部音檔即時合成馬達嗡鳴、碰撞聲、倒數嘟聲與裁判哨音。
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+
+  \vspace{0.25em}
+  \begin{alertblock}{\footnotesize 現場 Demo 建議}
+    \scriptsize
+    報告最後可直接開啟 \texttt{index.html} 或本機 \texttt{preview.bat}，展示 \textbf{3D 賽場進球發光}、\textbf{天穹有刷 vs 無刷抗飽和} 以及 \textbf{2D 慢動作碰撞動畫}。
+  \end{alertblock}
+\end{frame}
+
+% ==============================================================================
+% Slide 7: 既有模擬基準回顧與展示入口
+% ==============================================================================
+\begin{frame}{既有模擬基準回顧與展示入口}{Python 6-DoF 基準實驗結論已整合至平台首頁與 3D 賽場，方便對照}
+  \begin{columns}[c, onlytextwidth]
+    \begin{column}{0.49\textwidth}
+      \centering
+      \includegraphics[width=\textwidth, height=0.40\textheight, keepaspectratio]{1_step_response.png}
+      \par\tiny Roll $20^\circ$ 步階響應（A--E 組）
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \centering
+      \includegraphics[width=\textwidth, height=0.40\textheight, keepaspectratio]{2_impact_response.png}
+      \par\tiny 單次撞擊恢復（$\Delta\omega = [12, 4, 3]\text{ rad/s}$）
+    \end{column}
+  \end{columns}
+
+  \vspace{0.25em}
+  \begin{block}{\footnotesize 核心結論回顧（\texttt{results/metrics.csv}）}
+    \scriptsize
+    \begin{itemize}
+      \item \textbf{C 組（撞後凍結 I 項 0.15 s）}：消除二次反彈，恢復時間 0.163 s（較 B 組快 \textbf{28.5\%}）、馬達飽和減少 \textbf{46\%}。
+      \item \textbf{E 組（天穹有刷機）}：單次撞擊傾角達 $139.4^\circ$、未於時限內回正，後續可在 3D 賽場直接體驗其與無刷機的差異。
+    \end{itemize}
+  \end{block}
+
+  \vspace{0.15em}
+  \begin{exampleblock}{\footnotesize 整合展示入口}
+    \scriptsize
+    \textbf{GitHub Pages}：\texttt{https://chenrex99-bit.github.io/drone\_pid\_sim/} ｜ \textbf{學校內網伺服器}：\texttt{http://<peta1>:10008/}（含多人連線 \texttt{/arena/ws}）
+  \end{exampleblock}
+\end{frame}
+
+% ==============================================================================
+% Slide 8: 下一步計畫與待老師確認事項
+% ==============================================================================
+\begin{frame}{下一步計畫與待老師確認事項}{準備展開 AI 批量壓測與硬體採購／實機 Blackbox 實驗}
+  \begin{block}{\footnotesize 近期執行計畫}
+    \footnotesize
+    \begin{itemize}
+      \item \textbf{AI PID Benchmark 批量壓測}：利用 Arena Sim 2.0 在 3v3 / 5v5 情境下以固定隨機種子對照 A--F 組（進球數、平均恢復時間、失能率、I 項飽和佔比），彙整統計圖表。
+      \item \textbf{硬體採購推進}：20 cm 無刷 BNF 整機（H743 飛控＋Blackbox）、ELRS 2.4G 遙控器、4S 電池與備用槳（預估 NT\$ 12,000--22,000）。
+      \item \textbf{實機參數校正與碰撞測試}：實測重量、慣量與推力回填 \texttt{config.py} / \texttt{presets.json}；於室內防護網開啟 1--2 kHz Blackbox 驗證 Betaflight \texttt{I-term Relax}。
+    \end{itemize}
+  \end{block}
+
+  \vspace{0.3em}
+  \begin{exampleblock}{\footnotesize 想請教與確認的事項}
+    \footnotesize
+    \begin{itemize}
+      \item \textbf{展示方向確認}：Arena Sim 2.0 3D 賽場與 AI Benchmark 壓測結果，是否適合納入後續期中／期末報告展示重點？
+      \item \textbf{經費與場地}：硬體採購核銷方式，以及校內可進行室內圍網碰撞測試之場地安排。
+      \item \textbf{韌體改寫評估}：後續是否建議嘗試修改開源 Betaflight \texttt{pid.c}，於實機重現撞後 I 項凍結演算法？
+    \end{itemize}
+  \end{exampleblock}
+\end{frame}
+
+\end{document}
