@@ -367,6 +367,23 @@ export const PID_SETS = {
     i_limit: 0.08,
     impact_iterm_freeze: false,
   },
+  "F_DGX_GPU最佳化": {
+    key: "F_DGX",
+    label: "F_DGX_GPU最佳化",
+    description: "DGX GPU 最佳化調參 + 抗積分飽和 (1866 rad/s² / 0.219s)",
+    quadKey: "QUAD",
+    angle_kp: 17.6938,
+    max_rate: 512.94 * DEG2RAD,
+    rate_kp: [0.03158, 0.03158, 0.01],
+    rate_ki: [0.196611, 0.196611, 0.102304],
+    rate_kd: [0.000204, 0.000204, 0.0],
+    i_limit: 0.0812,
+    impact_iterm_freeze: true,
+    impact_detect: {
+      gyro_jump_threshold: 1866.3,
+      freeze_time: 0.2186,
+    },
+  },
   "F_Class40重型機": {
     key: "F",
     label: "F_Class40重型機",
@@ -404,6 +421,12 @@ export function resolvePidConfig(presetNameOrObj, overrides = null) {
         ? overrides.impact_iterm_freeze
         : base.impact_iterm_freeze
     ),
+    impact_detect:
+      overrides && overrides.impact_detect
+        ? { ...overrides.impact_detect }
+        : base.impact_detect
+        ? { ...base.impact_detect }
+        : null,
   };
   return merged;
 }

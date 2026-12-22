@@ -190,7 +190,8 @@ export class FlightController {
     const angAcc = Math.hypot(dx, dy, dz) / this.dt;
     this.prevGyroRaw = [...gyroRaw];
 
-    if (angAcc > this.detect.gyro_jump_threshold && this.freezeTimer <= 0) {
+    const threshold = this.pid.impact_detect?.gyro_jump_threshold ?? this.detect.gyro_jump_threshold;
+    if (angAcc > threshold && this.freezeTimer <= 0) {
       this.impactDetectedAt.push(t);
       return true;
     }
@@ -203,7 +204,7 @@ export class FlightController {
 
     if (p.impact_iterm_freeze && this.checkImpact(raw, t)) {
       this.iterm = [0, 0, 0];
-      this.freezeTimer = this.detect.freeze_time;
+      this.freezeTimer = p.impact_detect?.freeze_time ?? this.detect.freeze_time;
     }
 
     if (this.freezeTimer > 0) {
