@@ -119,6 +119,19 @@ PID_SETS = {
         "impact_iterm_freeze": False,
         "quad": QUAD_BRUSHED_1020,
     },
+    "F_DGX_GPU最佳化": {
+        "angle_kp": 17.6938,
+        "max_rate": np.deg2rad(512.94),
+        "rate_kp": np.array([0.03158, 0.03158, 0.01]),
+        "rate_ki": np.array([0.196611, 0.196611, 0.102304]),
+        "rate_kd": np.array([0.000204, 0.000204, 0.0]),
+        "i_limit": 0.0812,
+        "impact_iterm_freeze": True,
+        "impact_detect": {
+            "gyro_jump_threshold": 1866.3,
+            "freeze_time": 0.2186,
+        },
+    },
 }
 
 # 碰撞偵測（給 impact_iterm_freeze 用）

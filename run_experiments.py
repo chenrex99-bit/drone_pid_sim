@@ -49,10 +49,12 @@ def fmt(v):
 
 
 def cfg_for(name, base_cfg):
-    """依組別回傳對應的模擬設定（若組別有指定 quad 則覆寫機體物理參數）。"""
+    """依組別回傳對應的模擬設定（若組別有指定 quad / impact_detect 則覆寫對應參數）。"""
     c = copy.deepcopy(base_cfg)
     if "quad" in C.PID_SETS[name]:
         c["QUAD"] = C.PID_SETS[name]["quad"]
+    if "impact_detect" in C.PID_SETS[name]:
+        c["IMPACT_DETECT"] = {**c["IMPACT_DETECT"], **C.PID_SETS[name]["impact_detect"]}
     return c
 
 

@@ -167,6 +167,27 @@
       box-shadow: 0 7px 0 rgba(15, 23, 42, 0.08);
     }
     .results-box h2 { margin: 0; font-size: 17px; font-weight: 900; }
+    .dgx-banner {
+      margin-top: 14px;
+      background: linear-gradient(135deg, #ecfdf5 0%, #eff6ff 100%);
+      border: 2px solid #34d399;
+      border-radius: 14px;
+      padding: 12px 16px;
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--fg);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .dgx-banner strong { color: #047857; }
+    .dgx-banner code {
+      background: rgba(15, 23, 42, 0.07);
+      padding: 1px 5px;
+      border-radius: 5px;
+      font-size: 12px;
+      font-weight: 700;
+    }
     .figs {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
@@ -218,6 +239,13 @@
     :root[data-theme="dark"] .btn.secondary { background: #1e293b; color: #f8fafc; border-color: #334155; box-shadow: 0 4px 0 #090d16; }
     :root[data-theme="dark"] select { background: #0f172a !important; color: #f8fafc !important; border-color: #334155 !important; }
     :root[data-theme="dark"] .quick-bar { background: linear-gradient(135deg, rgba(6, 78, 59, 0.45), rgba(15, 23, 42, 0.92)); }
+    :root[data-theme="dark"] .dgx-banner {
+      background: linear-gradient(135deg, rgba(6, 78, 59, 0.4), rgba(30, 58, 138, 0.35));
+      border-color: #10b981;
+      color: #f8fafc;
+    }
+    :root[data-theme="dark"] .dgx-banner strong { color: #6ee7b7; }
+    :root[data-theme="dark"] .dgx-banner code { background: rgba(255, 255, 255, 0.12); color: #f8fafc; }
   </style>
 </head>
 <body>
@@ -296,20 +324,30 @@
 
     <section class="results-box">
       <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
-        <h2>📊 Python 6-DoF 模擬實驗圖表與數據（A–E 組含天穹有刷機）</h2>
+        <h2>📊 Python 6-DoF 模擬實驗圖表與數據（A–F 組，含天穹有刷機與 DGX GPU 最佳化）</h2>
         <a class="btn secondary" href="./results/metrics.csv" download>⬇ 下載 metrics.csv</a>
+      </div>
+      <div class="dgx-banner">
+        <div>
+          <strong>⚡ NVIDIA GB10 (DGX) 大規模尋優：</strong>
+          819,200 次訓練模擬 ＋ 2,048 次隨機碰撞蒙特卡洛驗證；相較手動最佳組 <code>C</code>，平均恢復時間 <code>0.188s → 0.124s</code>（<strong>-34%</strong>）、P95 <code>0.292s → 0.189s</code>（<strong>-35%</strong>）、平均最大傾角 <code>33.6° → 28.2°</code>、<code>0%</code> 墜機。
+        </div>
+        <div>
+          <strong>✅ 本機 6-DoF 交叉驗證（<code>F_DGX_GPU最佳化</code> vs <code>C</code>）：</strong>
+          單次碰撞恢復時間 <code>0.163s → 0.100s</code>（<strong>-38.7%</strong>）、最大傾角 <code>23.66° → 20.58°</code>、高度損失 <code>0.076m → 0.077m</code>、馬達飽和時間 <code>0.088s → 0.065s</code>；Roll 20° 步階上升時間 <code>0.191s → 0.055s</code>、安定時間 <code>0.284s → 0.239s</code>、ITAE <code>0.172 → 0.130</code>（超調 <code>6.84%</code>）。
+        </div>
       </div>
       <div class="figs">
         <a class="fig-card" href="./results/1_step_response.png" target="_blank" rel="noopener">
-          <img src="./results/1_step_response.png" alt="Roll 20° 步階響應比較" />
+          <img src="./results/1_step_response.png?v=dgx" alt="Roll 20° 步階響應比較" />
           <span>1. Roll 20° 步階響應比較</span>
         </a>
         <a class="fig-card" href="./results/2_impact_response.png" target="_blank" rel="noopener">
-          <img src="./results/2_impact_response.png" alt="單次碰撞恢復波形" />
+          <img src="./results/2_impact_response.png?v=dgx" alt="單次碰撞恢復波形" />
           <span>2. 單次碰撞恢復波形（Δω = [12, 4, 3] rad/s）</span>
         </a>
         <a class="fig-card" href="./results/3_impact_sweep.png" target="_blank" rel="noopener">
-          <img src="./results/3_impact_sweep.png" alt="撞擊強度掃描" />
+          <img src="./results/3_impact_sweep.png?v=dgx" alt="撞擊強度掃描" />
           <span>3. 撞擊強度掃描（5–35 rad/s）</span>
         </a>
       </div>
